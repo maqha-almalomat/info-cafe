@@ -184,6 +184,14 @@ export function createUI(backend, hooks) {
     const ta = h('textarea', { rows: 2, placeholder });
     return h('div', { class: 'abox' }, ta, h('button', { class: cls, onclick: () => fn(ta.value) }, label));
   }
+  // مهمة اليوم: مهمة واحدة مختارة من المفتوح، بتتغير كل يوم (نفس الاختيار طول اليوم)
+  function dailyTask(board) {
+    if (!board || !board.length) return null;
+    const sorted = [...board].sort((a, b) => (a.createdAt - b.createdAt) || String(a.id).localeCompare(String(b.id)));
+    const day = Math.floor(Date.now() / DAY);
+    return sorted[day % sorted.length];
+  }
+
   function card(r, ...extra) {
     return h('div', { class: 'card' },
       h('div', { class: 'cardhead' }, h('span', { class: 'price' }, `${r.price} نقطة`), h('span', { class: 'st st-' + r.status }, STATUS_LABELS[r.status] || r.status)),
@@ -526,7 +534,22 @@ export function createUI(backend, hooks) {
       id === 'board' && v.board.length ? h('i', { class: 'badge' }, v.board.length) : null,
       id === 'chats' && chatState().unread ? h('i', { class: 'badge' }, chatState().unread) : null,
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
-    const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
+    const body = { order: () => orderTab(), board: () => {
+        if (!v.board.length) return [note('لا توجد طلبات مفتوحة الآن.')];
+        const claim = r => h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب');
+        const top = dailyTask(v.board);
+        const rest = v.board.filter(r => !top || r.id !== top.id);
+        return [
+          h('div', { class: 'daily' },
+            h('div', { class: 'daily-tag' }, '☀️ مهمة اليوم'),
+            h('p', { class: 'txt' }, top.text),
+            h('div', { class: 'daily-row' },
+              h('span', { class: 'price' }, `${top.price} نقطة`),
+              h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: top.id }, 'أخذت مهمة اليوم — تجدها في «مهامي»') }, 'خد المهمة'))),
+          rest.length ? h('h3', {}, 'باقي المهام') : null,
+          ...rest.map(r => card(r, claim(r))),
+        ].filter(Boolean);
+      },
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
       wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
