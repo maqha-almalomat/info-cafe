@@ -8,7 +8,7 @@ import { RGBELoader } from '../vendor/addons/loaders/RGBELoader.js';
 const Q = { low: { pr: 0.8, shadow: false }, medium: { pr: 1.2, shadow: true }, high: { pr: 2, shadow: true } };
 export const ROOM = { w: 16, d: 14, h: 4.4 };
 export const SPOTS = {
-  waiter: { x: 0, z: -4.9, near: 6.4, label: 'تكلّم مع النادل' },
+  waiter: { x: 0, z: -2.45, near: 6.4, label: 'تكلّم مع النادل' },
   board: { x: -7.6, z: 0, near: 4.2, label: 'افتح لوحة المهام' },
 };
 const TABLES = [[-4.5, 1.2], [0, 2.4], [4.5, 1.2], [-4.5, 5], [4.5, 5], [0, 5.6]];
@@ -61,7 +61,8 @@ export function createWorld(container) {
   const { w, d, h } = ROOM;
   const floor = add(scene, new THREE.PlaneGeometry(w, d), floorM, 0, 0, 0, false); floor.rotation.x = -Math.PI / 2;
 
-  const ceil = add(scene, new THREE.PlaneGeometry(w, d), mat(0x2a1b14, 0.9, 0, { envMapIntensity: 0.2, emissive: 0x2b1a0f, emissiveIntensity: 1.0 }), 0, h, 0, false); ceil.rotation.x = Math.PI / 2;
+  for (const bz of [-5.6, -2.8, 0, 2.8, 5.6]) box(scene, w, 0.22, 0.2, mat(0x241610, 0.85, 0, { envMapIntensity: 0.25 }), 0, h - 0.11, bz);
+  const ceil = add(scene, new THREE.PlaneGeometry(w, d), mat(0x2a1b14, 0.9, 0, { envMapIntensity: 0.2, emissive: 0x3a2413, emissiveIntensity: 1.35 }), 0, h, 0, false); ceil.rotation.x = Math.PI / 2;
   const wallM = mat(0xa8938a, 0.9, 0, { map: brickTex([4, 1.5]), envMapIntensity: 0.4 });
   const wall = (ww, x, z, ry) => { const m = add(scene, new THREE.PlaneGeometry(ww, h), wallM, x, h / 2, z, false); m.rotation.y = ry; };
   wall(w, 0, -d / 2, 0); wall(w, 0, d / 2, Math.PI); wall(d, -w / 2, 0, Math.PI / 2); wall(d, w / 2, 0, -Math.PI / 2);
@@ -85,7 +86,7 @@ export function createWorld(container) {
   cyl(counter, 0.28, 0.28, 0.12, mat(0xf3e0c0, 0.6), -1.4, 1.2, -3.7, 28); cyl(counter, 0.3, 0.3, 0.03, mat(0xdfe6ea, 0.2, 0.4), -1.4, 1.14, -3.7, 28);
   const sign = add(scene, new THREE.PlaneGeometry(3.4, 0.85), new THREE.MeshBasicMaterial({ map: label('☕  مقهى المعلومات', 1024, 256, 'rgba(0,0,0,0)', '#ffcf8a', 120), transparent: true }), 0, 3.7, -d / 2 + 0.05, false);
 
-  const blockers = [];   // مجسمات إضافية تعترض الطريق (الكنبة وطاولتها)
+  const blockers = [{ x: SPOTS.waiter.x, z: SPOTS.waiter.z, r: 0.62 }];   // النادل والكنبة وطاولتها
 
   // ===== مجسمات مؤقتة من أشكال بسيطة، تُستبدل بالمجسمات الحقيقية لما توصل =====
   const ph = { waiter: new THREE.Group(), tables: new THREE.Group(), chairs: new THREE.Group(), shelves: new THREE.Group(), lamps: new THREE.Group(), plants: new THREE.Group(), sofa: new THREE.Group() };
