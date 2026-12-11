@@ -50,6 +50,20 @@ export class LocalBackend {
     const salt = rand(12); this.data.auth[u.id] = { salt, hash: await hash(salt, password) };
     this.userId = this.data.session = u.id; this._save(); this._emit(); return u;
   }
+  // لوحة الإنجاز (المرحلة 2): إحصاءات كل الأعضاء بالأسماء المستعارة
+  async loadLeaderboard() {
+    this._lb = Object.values(this.state.users).map(u => {
+      const delivered = Object.values(this.state.requests).filter(r => r.claimedBy === u.id && r.deliveredAt).length;
+      const accepted = Object.values(this.state.requests).filter(r => r.claimedBy === u.id && r.acceptedAt).length;
+      const pointsEarned = this.state.ledger.filter(e => e.to === u.id && e.reason === 'payout').reduce((a, e) => a + e.amount, 0);
+      return { pseudonym: u.pseudonym || u.name, me: u.id === this.userId, chair: u.role === 'chair',
+        joinedAt: u.createdAt, solved: u.stats.solved, delivered, accepted, pointsEarned };
+    });
+    this._emit();
+    return this._lb;
+  }
+  leaderboard() { return this._lb || []; }
+
   async signIn({ name, password }) {
     const u = Object.values(this.state.users).find(x => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
     const a = u && this.data.auth[u.id];
@@ -167,6 +181,7 @@ export class SupabaseBackend {
     this._me = null; this._points = 0; this._view = { ...EMPTY_VIEW }; this._members = 0;
     this._presence = null;
     this._chat = { unread: 0, threads: [] };
+    this._lb = [];
     this.pollMs = pollMs; this.autoPoll = autoPoll; this._timer = null;
     this.ready = this._boot();
   }
@@ -210,6 +225,12 @@ export class SupabaseBackend {
   }
 
   // الدردشة الخاصة لكل طلب: صاحب الطلب ومقدّم الإجابة فقط (ورئيس المجلس يقرأ)
+  async leaderboardRows() {
+    if (!this.client.session) return [];
+    this._lb = (await this.client.rpc('cafe_leaderboard')) || [];
+    return this._lb;
+  }
+  leaderboard() { return this._lb || []; }
   async chatSummary() {
     if (!this.client.session) return { unread: 0, threads: [] };
     this._chat = (await this.client.rpc('cafe_chat_summary')) || { unread: 0, threads: [] };

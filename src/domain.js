@@ -23,6 +23,40 @@ export const CHAT = {
 // (مفتوح بلا مجيب = مفيش حد تتكلم معاه، ومنتهي = الكلام انتهى).
 export const CHAT_STATUSES = ['claimed', 'delivered', 'rejected', 'disputed', 'accepted'];
 
+// لوحة الإنجاز (المرحلة 2): أوزان الترتيب — غيّر الأرقام من هنا فقط.
+// النتيجة = (طلبات حلّها × SOLVED) + (نسبة القبول % × ACCEPT_RATE) + (نقاط كسبها من المهام × POINTS)
+// مثال: SOLVED=10 يعني كل طلب حلّه يساوي 10 نقط، ACCEPT_RATE=0.5 يعني كل 1% قبول يساوي 0.5،
+// POINTS=0.2 يعني كل 10 نقط كسبها من المهام تساوي 2. كبّر SOLVED لو عايز «اللي بيحل كتير» فوق.
+export const LEADERBOARD = {
+  SOLVED: 10,
+  ACCEPT_RATE: 0.5,
+  POINTS: 0.2,
+};
+
+// نسبة القبول (%) لعميل: اللي قبل من اللي سلّم، أو null لو لسه ما سلّمش
+const acceptRateOf = m => (Number(m.delivered) > 0 ? Math.round((Number(m.accepted) * 100) / Number(m.delivered)) : null);
+
+export function leaderboardScore(m) {
+  const rate = acceptRateOf(m);
+  return Number(m.solved || 0) * LEADERBOARD.SOLVED
+    + (rate === null ? 0 : rate * LEADERBOARD.ACCEPT_RATE)
+    + Number(m.pointsEarned || 0) * LEADERBOARD.POINTS;
+}
+
+// صفوف لوحة الإنجاز مرتّبة: النتيجة، ثم عدد ما حلّه، ثم نسبة القبول، ثم النقاط
+// (الأسماء المستعارة فقط — الدالة تنسى أي اسم حقيقي إن وصله)
+export function leaderboardRows(members) {
+  return (members || []).map(m => {
+    const rate = acceptRateOf(m);
+    return { pseudonym: m.pseudonym, me: !!m.me, chair: !!m.chair, joinedAt: m.joinedAt,
+      solved: Number(m.solved || 0), delivered: Number(m.delivered || 0), accepted: Number(m.accepted || 0),
+      pointsEarned: Number(m.pointsEarned || 0), rate, score: leaderboardScore(m) };
+  }).sort((a, b) => b.score - a.score || b.solved - a.solved
+    || ((b.rate === null ? -1 : b.rate) - (a.rate === null ? -1 : a.rate))
+    || b.pointsEarned - a.pointsEarned
+    || String(a.pseudonym || '').localeCompare(String(b.pseudonym || ''), 'ar'));
+}
+
 export class CafeError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const fail = (code, msg) => { throw new CafeError(code, msg); };
 

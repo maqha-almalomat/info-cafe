@@ -62,3 +62,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .chatinput textarea:disabled{opacity:.6}
 .thread{cursor:pointer}
 .hudbtn.gold{color:var(--gold);border-color:var(--gold)}
+
+/* لوحة الإنجاز (المرحلة 2) */
+.rank{display:grid;gap:6px}
+.rankrow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 11px}
+.rankrow.me{border-color:var(--gold)}
+.rankpos{font-weight:800;color:var(--gold);min-width:26px;text-align:center}
+.rankinfo b{display:block;line-height:1.4}
+.rankscore{font-weight:800;color:var(--gold);font-size:1.1rem}

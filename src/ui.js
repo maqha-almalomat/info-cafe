@@ -1,5 +1,5 @@
 // الواجهة: شاشة الدخول + لوحة الطاولة (طلب، لوحة المهام، طلباتي، مهامي، رصيدي، الإدارة).
-import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError } from './domain.js';
+import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows } from './domain.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -226,6 +226,31 @@ export function createUI(backend, hooks) {
     }
   }
 
+  // لوحة الإنجاز (المرحلة 2)
+  function rankTab() {
+    const rows = leaderboardRows(backend.leaderboard ? backend.leaderboard() : []);
+    const out = [h('p', { class: 'hint' }, 'الترتيب على: عدد الطلبات اللي حلّها، نسبة القبول (اللي قبل من اللي سلّم)، والنقاط اللي كسبها من المهام — مش على النقاط وحدها.')];
+    if (!rows.length) { out.push(note('بنحسب الترتيب…')); return out; }
+    out.push(h('div', { class: 'rank' }, ...rows.slice(0, 30).map((m, i) => h('div', { class: 'rankrow' + (m.me ? ' me' : '') },
+      h('span', { class: 'rankpos' }, i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1)),
+      h('div', { class: 'rankinfo' },
+        h('b', {}, m.pseudonym + (m.me ? ' (أنت)' : '') + (m.chair ? ' • رئيس المجلس' : '')),
+        h('div', { class: 'meta' }, `حلّ ${m.solved} • قبول ${m.rate === null ? '—' : m.rate + '%'} • ${m.pointsEarned} نقطة`)),
+      h('span', { class: 'rankscore' }, String(Math.round(m.score)))))));
+    return out;
+  }
+  function loadRank() {
+    render();
+    Promise.resolve(backend.leaderboardRows ? backend.leaderboardRows() : null)
+      .then(() => { if (tab === 'rank' && !chat) render(); })
+      .catch(e => toast(e instanceof CafeError ? e.message : 'تعذّر تحميل لوحة الإنجاز.', true));
+  }
+  function goTab(id) {
+    tab = id;
+    clearInterval(chatTimer); chatTimer = null; chat = null;
+    if (id === 'rank') loadRank(); else render();
+  }
+
   // محادثاتي (من النادل)
   function chatsTab() {
     const th = chatState();
@@ -276,19 +301,19 @@ export function createUI(backend, hooks) {
   }
 
   // ---------- التبويبات ----------
-  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
     const v = backend.view(), tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
-    el.who.textContent = `${backend.me().name} • ${backend.points()} نقطة`;
-    el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => { tab = id; render(); } }, t,
+    el.who.textContent = `${backend.me().pseudonym || backend.me().name} • ${backend.points()} نقطة`;
+    el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => goTab(id) }, t,
       id === 'board' && v.board.length ? h('i', { class: 'badge' }, v.board.length) : null,
       id === 'chats' && chatState().unread ? h('i', { class: 'badge' }, chatState().unread) : null,
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
     const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), admin: () => adminTab(v) }[tab]();
     el.body.replaceChildren(...[body].flat());
   }
   function orderTab() {
@@ -341,7 +366,7 @@ export function createUI(backend, hooks) {
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
     toast, start() { if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); } },
-    open(t) { if (t) tab = t; clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = false; render(); hooks.onOpen?.(); },
+    open(t) { if (t) tab = t; clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = false; if (tab === 'rank') loadRank(); else render(); hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
