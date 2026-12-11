@@ -28,11 +28,11 @@ async function account({ name, alias, invite, tag }) {
 }
 
 try {
-  const chair = await account({ name: 'وسائط رئيس', alias: 'رئيس الوسائط', invite: 'CHAIRTEST5', tag: 'md-chair' });
+  const chair = await account({ name: `وسائط رئيس ${stamp}`, alias: `وسائط ر ${stamp}`, invite: 'CHAIRTEST5', tag: 'md-chair' });
   const invA = await chair.client.rpc('cafe_create_invite');
   const invB = await chair.client.rpc('cafe_create_invite');
-  const a = await account({ name: 'وسائط صاحب', alias: 'صاحب الوسائط', invite: invA, tag: 'md-a' });
-  const b = await account({ name: 'وسائط غريب', alias: 'غريب الوسائط', invite: invB, tag: 'md-b' });
+  const a = await account({ name: `وسائط صاحب ${stamp}`, alias: `وسائط ص ${stamp}`, invite: invA, tag: 'md-a' });
+  const b = await account({ name: `وسائط غريب ${stamp}`, alias: `وسائط غ ${stamp}`, invite: invB, tag: 'md-b' });
 
   const req = await a.client.rpc('cafe_post_request', { p_text: 'المعلومة اللي محتاجها موجودة في صورة، شوفها', p_price: 10 });
   check('الطلب اتنشر', !!req.id, req.id);
@@ -68,7 +68,7 @@ try {
   // 4) عضو غير طرف لا يقرأ
   let e1 = null;
   try { await b.client.rpc('cafe_request_media', { p_request_id: req.id }); } catch (e) { e1 = e; }
-  check('عضو غير طرف ممنوع من المرفقات', errCode(e1) === 'FORBIDDEN', errCode(e1));
+  check('عضو غير طرف ممنوع من المرفقات', errCode(e1) === 'FORBIDDEN', errCode(e1) + ' | ' + String(e1 && e1.message || '').slice(0, 120));
   let e1b = null;
   try { await b.client.signedUrl('request-media', list[0].path, 60); } catch (e) { e1b = e; }
   check('عضو غير طرف ما يقدرش يعمل لينك موقّع', !!e1b, errCode(e1b));

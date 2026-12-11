@@ -1,5 +1,5 @@
 // الواجهة: شاشة الدخول + لوحة الطاولة (طلب، لوحة المهام، طلباتي، مهامي، رصيدي، الإدارة).
-import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows } from './domain.js';
+import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -287,7 +287,7 @@ export function createUI(backend, hooks) {
       h('span', { class: 'rankpos' }, i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1)),
       h('div', { class: 'rankinfo' },
         h('b', {}, m.pseudonym + (m.me ? ' (أنت)' : '') + (m.chair ? ' • رئيس المجلس' : '')),
-        h('div', { class: 'meta' }, `حلّ ${m.solved} • قبول ${m.rate === null ? '—' : m.rate + '%'} • ${m.pointsEarned} نقطة`)),
+        h('div', { class: 'meta' }, `${rankOf(m.pointsEarned)} • حلّ ${m.solved} • قبول ${m.rate === null ? '—' : m.rate + '%'} • ${m.pointsEarned} نقطة`)),
       h('span', { class: 'rankscore' }, String(Math.round(m.score)))))));
     return out;
   }
@@ -365,16 +365,19 @@ export function createUI(backend, hooks) {
     const me = backend.me();
     const alias = me.pseudonym || me.name;
     const role = me.role === 'chair' ? 'رئيس المجلس' : 'عضو';
+    const rank = backend.rank ? backend.rank() : '';
     const pts = backend.points();
+    const nr = nextRank(backend.stats && typeof backend.stats.earned === 'number' ? backend.stats.earned : 0);
     const cardEl = h('div', { class: 'mcard' },
       h('div', {}, h('div', { class: 'mcard-eyebrow' }, 'INFORMATION CAFÉ'), h('div', { class: 'mcard-title' }, 'مقهى المعلومات')),
-      h('div', {}, h('div', { class: 'mcard-alias' }, alias), h('div', { class: 'mcard-role' }, role)),
+      h('div', {}, h('div', { class: 'mcard-alias' }, alias), h('div', { class: 'mcard-role' }, `${role}${rank ? ' • ' + rank : ''}`)),
       h('div', { class: 'mcard-row' },
         h('div', {}, h('span', { class: 'k' }, 'النقاط'), h('b', {}, String(pts))),
         h('div', {}, h('span', { class: 'k' }, 'عضو من'), h('b', {}, fmtDate(me.createdAt)))));
     return [cardEl,
-      h('button', { class: 'btn', onclick: () => downloadCard({ alias, role, pts, joined: me.createdAt }) }, 'حمّل البطاقة'),
-      h('p', { class: 'hint' }, 'تنزل صورة PNG على جهازك وتقدر تبعتها بنفسك. البطاقة فيها اسمك المستعار ونقاطك وتاريخ انضمامك — مش اسمك الحقيقي.')];
+      h('button', { class: 'btn', onclick: () => downloadCard({ alias, role: rank ? `${role} • ${rank}` : role, pts, joined: me.createdAt }) }, 'حمّل البطاقة'),
+      nr ? h('p', { class: 'hint' }, `فاضل ${nr.at - ((backend.stats && backend.stats.earned) || 0)} نقطة كسبانة وتوصل رتبة «${nr.label}».`) : null,
+      h('p', { class: 'hint' }, 'تنزل صورة PNG على جهازك وتقدر تبعتها بنفسك. البطاقة فيها اسمك المستعار ورتبتك ونقاطك وتاريخ انضمامك — مش اسمك الحقيقي.')];
   }
 
   // رسم البطاقة على canvas بنفس شكل الموقع، وتنزيلها PNG (بلا خادم وبلا بريد)

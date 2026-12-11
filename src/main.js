@@ -15,7 +15,8 @@ ui.start();
 function updateHud() {
   const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
   if (me) {
-    $('who').textContent = (me.pseudonym || me.name) + (me.role === 'chair' ? ' • رئيس المجلس' : '');
+    const rank = backend.rank ? backend.rank() : '';
+    $('who').textContent = (me.pseudonym || me.name) + (rank ? ' • ' + rank : '') + (me.role === 'chair' ? ' • رئيس المجلس' : '');
     $('pts').textContent = backend.points() + ' نقطة';
     const pr = backend.presence ? backend.presence() : null, box = $('present');
     const names = pr && pr.members ? pr.members.map(m => (m.me ? 'أنت' : m.pseudonym)) : [];

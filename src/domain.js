@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   SITE_CUT_PERCENT: 10,      // مؤقت: نسبة الموقع من السعر — تُحدَّد لاحقًا
-  INITIAL_POINTS: 100,       // نقاط تجريبية مجانية لكل عضو جديد (لا قيمة نقدية)
+  INITIAL_POINTS: 0,         // الأعضاء الجدد يبدأوا من صفر (قرار أحمد) — يكسبوا من المهام
   DECISION_DAYS: 3,          // مهلة قرار صاحب الطلب بعد التسليم، وبعدها يُقبل تلقائيًا
   REJECT_RESPONSE_DAYS: 3,   // مهلة مقدم الإجابة للاعتراض على الرفض
   DISPUTE_WINDOW_DAYS: 10,   // مهلة "الإجابة غلط" بعد القبول
@@ -32,6 +32,33 @@ export const LEADERBOARD = {
   ACCEPT_RATE: 0.5,
   POINTS: 0.2,
 };
+
+// الرتب (قرار أحمد): رتبتين بس — «عضو» عند 50، و«من أهل المكان» عند 300.
+// الرتبة على اللي العضو كسبه فعلاً (مستحقات مهام + منح)، مش على رصيده الحالي،
+// عشان لو صرف نقاطه ما ينزلش رتبة. «عضو جديد» هي حالة البداية قبل 50.
+export const RANKS = [
+  { at: 300, label: 'من أهل المكان' },
+  { at: 50, label: 'عضو' },
+];
+export const START_RANK = 'عضو جديد';
+export function rankOf(earned) {
+  const e = Number(earned || 0);
+  for (const r of RANKS) if (e >= r.at) return r.label;
+  return START_RANK;
+}
+// أقل رتبة أعلى من الرقم الحالي (أو null لو وصل الأعلى)
+export function nextRank(earned) {
+  const e = Number(earned || 0);
+  const up = RANKS.slice().sort((a, b) => a.at - b.at);
+  for (const r of up) if (e < r.at) return r;
+  return null;
+}
+
+// أسعار المهام (قرار أحمد): صغيرة 5، كبيرة 15
+export const PRICES = [
+  { value: 5, label: 'مهمة صغيرة (5)' },
+  { value: 15, label: 'مهمة كبيرة (15)' },
+];
 
 // نسبة القبول (%) لعميل: اللي قبل من اللي سلّم، أو null لو لسه ما سلّمش
 const acceptRateOf = m => (Number(m.delivered) > 0 ? Math.round((Number(m.accepted) * 100) / Number(m.delivered)) : null);

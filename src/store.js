@@ -41,6 +41,9 @@ export class LocalBackend {
   me() { return this.userId ? this.state.users[this.userId] : null; }
   isChair() { return this.me()?.role === 'chair'; }
   points() { return this.userId ? D.balance(this.state, this.userId) : 0; }
+  // الرتبة في النسخة المحلية: نفس الحساب (مستحقات المهام + المنح)
+  earned() { return this.userId ? this.state.ledger.filter(e => e.to === this.userId && (e.reason === 'payout' || e.reason === 'grant')).reduce((a, e) => a + e.amount, 0) : 0; }
+  rank() { return D.rankOf(this.earned()); }
 
   async signUp({ name, password, inviteCode, pseudonym }) {
     if (String(password || '').length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
@@ -367,9 +370,20 @@ export class SupabaseBackend {
     if (!this.client.session) { this._apply(null); this._emit(); return null; }
     const v = await this.client.rpc('cafe_view');
     this._apply(v);
-    if (v && v.me) { try { await this._presenceTick(); } catch { /* تجاهل */ } }
+    if (v && v.me) {
+      try { this.stats = await this.client.rpc('cafe_my_stats'); } catch { /* الرتبة تتحسب محليًا لو فشلت */ }
+      try { await this._presenceTick(); } catch { /* تجاهل */ }
+    }
     this._emit();
     return v;
+  }
+
+  // رتبة العضو الحالي (من اللي كسبه فعلاً)
+  rank() {
+    const earned = this.stats && typeof this.stats.earned === 'number'
+      ? this.stats.earned
+      : (this.view() && this.view().earned) || 0;
+    return D.rankOf(earned);
   }
 
   _startPolling() {
