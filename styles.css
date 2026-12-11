@@ -134,3 +134,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 }
 .search::placeholder { color: #9c8873; }
 .noresults { color: #cbb9a6; font-size: 14px; padding: 8px 0; }
+
+/* العناصر المخفية تختفي فعلاً حتى لو الكلاس بتاعها بيديها display */
+[hidden] { display: none !important; }
