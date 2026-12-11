@@ -234,7 +234,7 @@ export function createWorld(container) {
   load('espresso').then(m => {
     if (!m) return;
     phMachine.visible = false;
-    instance(m, { fit: 'y', size: 0.46, x: 2.3, y: 1.15, z: -3.82, rotY: Math.PI, env: 1.15 });
+    instance(m, { fit: 'y', size: 0.52, x: 2.35, y: 1.15, z: -3.72, rotY: 0, env: 1.15 });
   });
 
   // ----- التصادم والحركة -----
