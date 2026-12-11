@@ -14,7 +14,7 @@ delete from public.invites where code <> 'FOUNDER'
         or used_by in (select id from public.profiles where name like 'رتب %' or name like 'لقطة%'));
 delete from public.profiles where name like 'رتب %' or name like 'لقطة%';
 delete from auth.users where id not in (select id from public.profiles);
-delete from public.invites where code in ('RANKTEST7', 'SHOTTEST8', 'DAILY1', 'DAILY2', 'INTRO1', 'INTRO2');
+delete from public.invites where code in ('RANKTEST7', 'SHOTTEST8', 'DAILY1', 'DAILY2', 'INTRO1', 'INTRO2', 'LITE11');
 
 select (select count(*) from public.profiles) as profiles,
        (select count(*) from auth.users) as auth_users,
