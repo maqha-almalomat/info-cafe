@@ -309,8 +309,8 @@ export function createUI(backend, hooks) {
   function goTab(id) {
     tab = id;
     // العضو شاف التبويب، فالحاجات اللي فيه بقت مقروءة
-    if (id === 'mine') markSeen('r', backend.view().mine);
-    if (id === 'tasks') markSeen('t', backend.view().tasks);
+    if (id === 'mine') { markSeen('r', backend.view().mine); hooks.onChange?.(); }
+    if (id === 'tasks') { markSeen('t', backend.view().tasks); hooks.onChange?.(); }
     clearInterval(chatTimer); chatTimer = null; chat = null;
     clearInterval(loungeTimer); loungeTimer = null;
     if (id === 'rank') return loadRank();
