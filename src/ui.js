@@ -193,8 +193,33 @@ export function createUI(backend, hooks) {
     return sorted[day % sorted.length];
   }
 
+  // ---------- البحث (المرحلة 7) ----------
+  // فلترة فورية بالكلمة في لوحة المهام وطلباتي ومهامي. بنخفي الكروت بدل ما نعيد بناء الشاشة،
+  // عشان خانة البحث ما تفقدش التركيز وإنت بتكتب.
+  let search = '';
+  const norm = v => String(v || '').toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+
+  function searchBox() {
+    return h('input', {
+      class: 'search', type: 'search', placeholder: 'دوّر بالكلمة…', value: search,
+      oninput: e => { search = e.target.value; applyFilter(); },
+    });
+  }
+  function applyFilter() {
+    const q = norm(search.trim());
+    const items = [...el.body.querySelectorAll('[data-search]')];
+    for (const it of items) it.hidden = !!q && !norm(it.getAttribute('data-search')).includes(q);
+    const any = items.some(x => !x.hidden);
+    const empty = el.body.querySelector('.noresults');
+    if (empty) empty.hidden = !(q && items.length && !any);
+  }
+  const noResults = () => h('p', { class: 'noresults', hidden: true }, 'مفيش نتائج بالكلمة دي.');
+  const list = (...kids) => [searchBox(), ...kids, noResults()];
+
   function card(r, ...extra) {
-    return h('div', { class: 'card' },
+    return h('div', { class: 'card', 'data-search': r.text },
       h('div', { class: 'cardhead' }, h('span', { class: 'price' }, `${r.price} نقطة`), h('span', { class: 'st st-' + r.status }, STATUS_LABELS[r.status] || r.status)),
       h('p', { class: 'txt' }, r.text), h('div', { class: 'meta' }, fmt(r.createdAt)), ...extra);
   }
@@ -576,8 +601,8 @@ export function createUI(backend, hooks) {
         const claim = r => h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب');
         const top = dailyTask(v.board);
         const rest = v.board.filter(r => !top || r.id !== top.id);
-        return [
-          h('div', { class: 'daily' },
+        return list(
+          h('div', { class: 'daily', 'data-search': top.text },
             h('div', { class: 'daily-tag' }, '☀️ مهمة اليوم'),
             h('p', { class: 'txt' }, top.text),
             h('div', { class: 'daily-row' },
@@ -585,12 +610,13 @@ export function createUI(backend, hooks) {
               h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: top.id }, 'أخذت مهمة اليوم — تجدها في «مهامي»') }, 'خد المهمة'))),
           rest.length ? h('h3', {}, 'باقي المهام') : null,
           ...rest.map(r => card(r, claim(r))),
-        ].filter(Boolean);
+        );
       },
-      mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
+      mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
       wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
+    applyFilter();   // لو فيه كلمة بحث مكتوبة، تفضل شغالة بعد أي تحديث للشاشة
     // خلّي التبويب المختار ظاهر في شريط التبويبات (على الموبايل الشريط بيتزحلق)
     const sel = el.tabs.querySelector('.tab.sel');
     if (sel) el.tabs.scrollLeft = Math.max(0, sel.offsetLeft - 48);

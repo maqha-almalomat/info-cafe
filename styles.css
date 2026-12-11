@@ -125,3 +125,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .istep b { display: block; margin-bottom: 2px; }
 .istep p { margin: 0; font-size: 14px; line-height: 1.7; color: #cbb9a6; }
 .intro .btn { margin-top: 12px; width: 100%; }
+
+/* خانة البحث */
+.search {
+  width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 9px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 207, 138, .22);
+  color: #f3e6d6; font: inherit; font-size: 14px;
+}
+.search::placeholder { color: #9c8873; }
+.noresults { color: #cbb9a6; font-size: 14px; padding: 8px 0; }
