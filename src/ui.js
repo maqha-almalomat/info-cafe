@@ -308,6 +308,9 @@ export function createUI(backend, hooks) {
   }
   function goTab(id) {
     tab = id;
+    // العضو شاف التبويب، فالحاجات اللي فيه بقت مقروءة
+    if (id === 'mine') markSeen('r', backend.view().mine);
+    if (id === 'tasks') markSeen('t', backend.view().tasks);
     clearInterval(chatTimer); chatTimer = null; chat = null;
     clearInterval(loungeTimer); loungeTimer = null;
     if (id === 'rank') return loadRank();
@@ -525,13 +528,46 @@ export function createUI(backend, hooks) {
       }, 'خد مهمة'));
   }
 
+  // ---------- إشعارات داخل الموقع (المرحلة 6) ----------
+  // بنقارن حالة كل طلب بحالته اللي العضو شافها آخر مرة، والباج بيظهر على التبويب.
+  // مفيش طلبات شبكة زيادة: بنستخدم نفس التحديث الدوري اللي الموقع بيعمله أصلاً.
+  const SEEN_KEY = 'info_cafe_seen_v1';
+  let seen = null;                 // { r: {requestId: status}, t: {requestId: status} }
+  const loadSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch { return null; } };
+  const saveSeen = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch { /* التخزين غير متاح */ } };
+
+  // عدّاد «جديد» لكل تبويب: إجابة وصلت لطلب ليّا، أو صاحب الطلب قبل إجابتي
+  function newCounts(v) {
+    if (!seen) {
+      // أول مرة: نسجّل الحالة الحالية من غير ما نعلّم حاجة كإنها جديدة
+      seen = { r: {}, t: {} };
+      for (const r of v.mine) seen.r[r.id] = r.status;
+      for (const r of v.tasks) seen.t[r.id] = r.status;
+      saveSeen();
+      return { mine: 0, tasks: 0 };
+    }
+    let mine = 0, tasks = 0;
+    for (const r of v.mine) if (r.status === 'delivered' && seen.r[r.id] !== 'delivered') mine++;
+    for (const r of v.tasks) if (r.status === 'accepted' && seen.t[r.id] !== 'accepted') tasks++;
+    return { mine, tasks };
+  }
+  function markSeen(kind, list) {
+    if (!seen) seen = loadSeen() || { r: {}, t: {} };
+    seen.r = seen.r || {}; seen.t = seen.t || {};
+    for (const r of list || []) seen[kind][r.id] = r.status;
+    saveSeen();
+  }
+
   const TABS = [['order', 'طلب جديد'], ['intro', '📖 إزاي بيشتغل'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
     const v = backend.view(), tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
     el.who.textContent = `${backend.me().pseudonym || backend.me().name} • ${backend.points()} نقطة`;
-    el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => goTab(id) }, t,
+    seen = seen || loadSeen();
+    const nn = newCounts(v);
+    const countOf = { mine: nn.mine, tasks: nn.tasks };
+    el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => goTab(id) }, t + (countOf[id] ? ` (${countOf[id]})` : ''),
       id === 'board' && v.board.length ? h('i', { class: 'badge' }, v.board.length) : null,
       id === 'chats' && chatState().unread ? h('i', { class: 'badge' }, chatState().unread) : null,
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
@@ -722,6 +758,8 @@ export function createUI(backend, hooks) {
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
     toast,
+    // عدّاد الإشعارات للشريط العلوي برّه اللوحة
+    notifications() { const v = backend.view(); seen = seen || loadSeen(); return backend.me() ? newCounts(v) : { mine: 0, tasks: 0 }; },
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
     maybeIntro() {
       if (introShown || introSeen() || !backend.me()) return;

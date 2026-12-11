@@ -32,6 +32,11 @@ function updateHud() {
       box.textContent = pr.mode === 'names' && names.length ? `في المقهى (${pr.count}): ` + names.join('، ') : `${pr.count} في المقهى الآن`;
     } else box.hidden = true;
     const unread = backend.chat ? backend.chat().unread : 0;
+    const nn = ui.notifications ? ui.notifications() : null;
+    if (nn) {
+      $('myBtn').textContent = '📋 طلباتي' + (nn.mine ? ` (${nn.mine})` : '');
+      $('myBtn').classList.toggle('gold', nn.mine > 0);
+    }
     $('goChats').textContent = unread ? `💬 الدردشة (${unread})` : '💬 الدردشة';
     $('goChats').classList.toggle('gold', unread > 0);
   }
