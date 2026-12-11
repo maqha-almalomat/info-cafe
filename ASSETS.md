@@ -14,6 +14,9 @@
 | `vendor/models/sofa.glb` | Sofa 01 | https://polyhaven.com/a/Sofa_01 | CC0 1.0 |
 | `vendor/models/table.glb` | Wooden Table 01 | https://polyhaven.com/a/WoodenTable_01 | CC0 1.0 |
 | `vendor/models/plant.glb` | Potted Plant 02 (مُبسَّط الهندسة) | https://polyhaven.com/a/potted_plant_02 | CC0 1.0 |
+| `vendor/models/espresso.glb` | Coffee Machine (ماكينة إسبريسو ريترو، 16,552 مثلث) | https://grab3d.com/models/food/coffee-machine/ | CC0 1.0 |
+
+Grab3D: كل النماذج تحت CC0 1.0، بدون تسجيل دخول وبدون إشارة (https://grab3d.com/).
 
 Poly Haven: كل الأصول تحت CC0 1.0 (https://polyhaven.com/license).
 Mint: كل النماذج في مكتبته المجانية تحت CC0 1.0 (https://mint.gg/free-3d-models).

@@ -50,14 +50,19 @@ export function createWorld(container) {
     t.dispose();
   }, undefined, (e) => console.warn('env map: تعذّر تحميل خريطة الإضاءة', e));
 
-  // ----- الأرضية: خشب حقيقي بخرائط لون + نتوء + خشونة -----
+  // الأرضية: خشب حقيقي بخرائط لون + نتوء + خشونة، وعليها طبقة ورنيش
+  // (clearcoat) عشان تلمع وتعكس ضوء المقهى بدل ما تبقى مطفية.
   const tl = new THREE.TextureLoader();
   const floorMap = tl.load(ASSETS + 'tex/floor_diff.jpg'); floorMap.colorSpace = THREE.SRGBColorSpace;
   const floorNor = tl.load(ASSETS + 'tex/floor_nor.jpg');
   const floorRough = tl.load(ASSETS + 'tex/floor_rough.jpg');
   for (const t of [floorMap, floorNor, floorRough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 6); t.anisotropy = 8; }
-  const floorM = new THREE.MeshStandardMaterial({ map: floorMap, normalMap: floorNor, roughnessMap: floorRough, roughness: 1, metalness: 0, envMapIntensity: 0.55 });
-  floorM.normalScale.set(0.6, 0.6);
+  const floorM = new THREE.MeshPhysicalMaterial({
+    map: floorMap, normalMap: floorNor, roughnessMap: floorRough,
+    roughness: 0.62, metalness: 0.02, envMapIntensity: 1.05,
+    clearcoat: 0.8, clearcoatRoughness: 0.18,
+  });
+  floorM.normalScale.set(0.32, 0.32);
   const { w, d, h } = ROOM;
   const floor = add(scene, new THREE.PlaneGeometry(w, d), floorM, 0, 0, 0, false); floor.rotation.x = -Math.PI / 2;
 
@@ -78,9 +83,9 @@ export function createWorld(container) {
   box(counter, 7, 1.05, 1.1, woodDark, 0, 0.525, -3.6); box(counter, 7.3, 0.1, 1.35, top, 0, 1.1, -3.6);
   box(counter, 7, 0.08, 0.2, mat(0x2c1a10), 0, 0.12, -3.0);
   cyl(counter, 0.022, 0.022, 6.6, brass, 0, 0.18, -3.0, 8).rotation.z = Math.PI / 2;
-  // ماكينة قهوة
-  box(counter, 1.1, 0.55, 0.6, metal, 2.3, 1.42, -3.8); box(counter, 1.2, 0.08, 0.7, mat(0x111111, 0.4, 0.4), 2.3, 1.74, -3.8);
-  for (const x of [2.0, 2.6]) cyl(counter, 0.04, 0.04, 0.18, mat(0x111111), x, 1.05 + 0.25, -3.5, 10);
+  // ماكينة قهوة: شكل مؤقت بسيط، بيتشال لما المجسم الحقيقي يوصل
+  const phMachine = new THREE.Group(); counter.add(phMachine);
+  box(phMachine, 1.1, 0.55, 0.6, metal, 2.3, 1.42, -3.8);
   // أكواب وكعك
   for (let i = 0; i < 5; i++) cyl(counter, 0.08, 0.06, 0.1, mat(0xf0e6d6, 0.5), -2.6 + i * 0.22, 1.2, -3.35, 14);
   cyl(counter, 0.28, 0.28, 0.12, mat(0xf3e0c0, 0.6), -1.4, 1.2, -3.7, 28); cyl(counter, 0.3, 0.3, 0.03, mat(0xdfe6ea, 0.2, 0.4), -1.4, 1.14, -3.7, 28);
@@ -223,6 +228,13 @@ export function createWorld(container) {
     if (!m) return;
     ph.plants.visible = false;
     for (const [x, z] of [[-7.1, -6.2], [7.1, -6.2], [-7.1, 6.2], [7.1, 6.2]]) instance(m, { fit: 'y', size: 1.35, x, z, rotY: Math.random() * 6.28 });
+  });
+
+  // ماكينة القهوة الحقيقية على البار (مجسم CC0 — التفاصيل في ASSETS.md)
+  load('espresso').then(m => {
+    if (!m) return;
+    phMachine.visible = false;
+    instance(m, { fit: 'y', size: 0.46, x: 2.3, y: 1.15, z: -3.82, rotY: Math.PI, env: 1.15 });
   });
 
   // ----- التصادم والحركة -----
