@@ -123,6 +123,29 @@ export class LocalBackend {
     return { id: m.id, body, at: m.at, mine: true };
   }
 
+  // الدردشة العامة (نسخة التجربة بلا خادم)
+  async loadLounge() {
+    const me = this.userId, list = this.data.lounge || [];
+    const u = id => this.state.users[id] || {};
+    return { me: me ? (u(me).pseudonym || u(me).name) : null,
+      messages: list.slice(-80).map(m => ({ id: m.id, body: m.body, at: m.at, mine: m.from === me,
+        pseudonym: u(m.from).pseudonym || u(m.from).name, chair: u(m.from).role === 'chair' })) };
+  }
+  async loungeSend(text) {
+    if (!this.me()) throw new D.CafeError('NO_USER', 'الدردشة العامة لأعضاء المقهى بس.');
+    const body = String(text || '').trim();
+    if (!body) throw new D.CafeError('BAD_TEXT', 'اكتب رسالة الأول.');
+    if (body.length > 300) throw new D.CafeError('BAD_TEXT', 'الرسالة أطول من 300 حرفًا.');
+    this.data.lounge = this.data.lounge || [];
+    const m = { id: this.data.lounge.length + 1, from: this.userId, body, at: this.now() };
+    this.data.lounge.push(m); this._save();
+    return { id: m.id, body, at: m.at, mine: true };
+  }
+  async loungeDelete(id) {
+    if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'حذف الرسائل لرئيس المجلس فقط.');
+    this.data.lounge = (this.data.lounge || []).filter(m => m.id !== id); this._save();
+  }
+
   // تنفيذ إجراء من domain.js باسم المستخدم الحالي
   act(name, args = {}) {
     if (!this.userId) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
@@ -245,6 +268,11 @@ export class SupabaseBackend {
     try { this._chat = (await this.client.rpc('cafe_chat_summary')) || this._chat; } catch { /* تجاهل */ }
     return out;
   }
+
+  // الدردشة العامة (المرحلة 3): الخادم يتحقق من العضوية والحدود
+  async loadLounge() { return await this.client.rpc('cafe_lounge_list'); }
+  async loungeSend(text) { return await this.client.rpc('cafe_lounge_send', { p_text: text }); }
+  async loungeDelete(id) { return await this.client.rpc('cafe_lounge_delete', { p_id: id }); }
 
   async _boot() {
     try {

@@ -70,3 +70,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rankpos{font-weight:800;color:var(--gold);min-width:26px;text-align:center}
 .rankinfo b{display:block;line-height:1.4}
 .rankscore{font-weight:800;color:var(--gold);font-size:1.1rem}
+
+/* الدردشة العامة (المرحلة 3) */
+.chatlist.lounge{max-height:46vh}
+.bub{position:relative}
+.del{position:absolute;inset-inline-end:6px;top:4px;background:transparent;border:0;color:var(--mut);font-size:.75rem;cursor:pointer;padding:2px 4px;opacity:.7}
+.del:hover{color:var(--bad);opacity:1}

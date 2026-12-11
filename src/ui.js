@@ -14,6 +14,7 @@ export function createUI(backend, hooks) {
   const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
   let tab = 'order', draft = { text: '', price: '10' };
   let chat = null, chatTimer = null;   // الدردشة المفتوحة الآن (طلب واحد)
+  let loungeMsgs = [], loungeNode = null, loungeList = null, loungeInput = null, loungeTimer = null, loungeLoading = false;
 
   function toast(msg, bad = false) { el.toast.textContent = msg; el.toast.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => el.toast.className = 'toast', 3200); }
   // يشغّل عملية ويعرض نتيجتها. تقبل المتزامن (النسخة المحلية) وغير المتزامن (الخادم).
@@ -248,7 +249,62 @@ export function createUI(backend, hooks) {
   function goTab(id) {
     tab = id;
     clearInterval(chatTimer); chatTimer = null; chat = null;
-    if (id === 'rank') loadRank(); else render();
+    clearInterval(loungeTimer); loungeTimer = null;
+    if (id === 'rank') return loadRank();
+    if (id === 'lounge') {
+      loungeNode = null; loungeMsgs = []; loungeLoading = true;
+      render();
+      loadLounge();
+      loungeTimer = setInterval(loadLounge, 6000);
+      return;
+    }
+    render();
+  }
+
+  // ---------- الدردشة العامة (المرحلة 3) ----------
+  const bubbleLounge = m => h('div', { class: 'bub' + (m.mine ? ' me' : '') },
+    h('div', { class: 'bubtxt' }, m.body),
+    h('div', { class: 'bubmeta' }, (m.mine ? 'أنا' : (m.pseudonym || 'عضو')) + (m.chair ? ' • رئيس المجلس' : '') + ' • ' + fmt(m.at)),
+    (backend.isChair() && !m.mine) ? h('button', { class: 'del', title: 'حذف الرسالة', onclick: () => deleteLounge(m.id) }, '✕') : null);
+
+  function loungeView() {
+    if (!loungeNode) {
+      loungeList = h('div', { class: 'chatlist lounge' });
+      const input = h('textarea', { rows: 1, maxlength: 300, placeholder: 'اكتب في المقهى…' });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendLounge(); } });
+      loungeInput = input;
+      loungeNode = h('div', { class: 'chatwrap' },
+        h('p', { class: 'hint' }, 'دردشة عامة لأعضاء المقهى. الأسماء المستعارة فقط، ٣٠٠ حرف للرسالة، و٣ ثواني بين الرسالة والتانية.'),
+        loungeList,
+        h('div', { class: 'chatinput' }, input, h('button', { class: 'btn small', onclick: () => sendLounge() }, 'إرسال')));
+    }
+    paintLounge();
+    return loungeNode;
+  }
+  function paintLounge() {
+    if (!loungeList) return;
+    loungeList.replaceChildren(...(loungeMsgs.length ? loungeMsgs.map(bubbleLounge)
+      : [note(loungeLoading ? 'بنفتح المقهى…' : 'لسه مفيش كلام في المقهى. ابدأ إنت.')]));
+    loungeList.scrollTop = loungeList.scrollHeight;
+  }
+  async function loadLounge() {
+    try { const r = await backend.loadLounge(); loungeMsgs = (r && r.messages) || []; }
+    catch (e) { if (!loungeMsgs.length) toast(e instanceof CafeError ? e.message : 'تعذّر فتح الدردشة العامة.', true); }
+    loungeLoading = false;
+    paintLounge();
+  }
+  async function sendLounge() {
+    if (!loungeInput) return;
+    const t = loungeInput.value.trim();
+    if (!t) return;
+    if (t.length > 300) { toast('الرسالة أطول من 300 حرف.', true); return; }
+    loungeInput.value = '';
+    try { await backend.loungeSend(t); await loadLounge(); }
+    catch (e) { loungeInput.value = t; toast(e instanceof CafeError ? e.message : 'تعذّر إرسال الرسالة.', true); }
+  }
+  async function deleteLounge(id) {
+    try { await backend.loungeDelete(id); await loadLounge(); toast('اتحذفت الرسالة'); }
+    catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الحذف.', true); }
   }
 
   // محادثاتي (من النادل)
@@ -301,7 +357,7 @@ export function createUI(backend, hooks) {
   }
 
   // ---------- التبويبات ----------
-  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -313,8 +369,11 @@ export function createUI(backend, hooks) {
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
     const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], admin: () => adminTab(v) }[tab]();
     el.body.replaceChildren(...[body].flat());
+    // خلّي التبويب المختار ظاهر في شريط التبويبات (على الموبايل الشريط بيتزحلق)
+    const sel = el.tabs.querySelector('.tab.sel');
+    if (sel) el.tabs.scrollLeft = Math.max(0, sel.offsetLeft - 48);
   }
   function orderTab() {
     const text = h('textarea', { rows: 5, placeholder: 'ما المعلومة التي تريد أن تعرفها؟ اشرح بوضوح ما تحتاجه.', oninput: e => draft.text = e.target.value }, draft.text);
@@ -360,14 +419,19 @@ export function createUI(backend, hooks) {
       el.auth.hidden = false; el.sheet.hidden = true;
       // لينك استعادة كلمة المرور يصل بعد أول رسم للشاشة، فلازم نعرض شاشة كلمة المرور الجديدة
       if (!authShown || (backend.recovery && !recoveryShown)) { authShown = true; recoveryShown = !!backend.recovery; renderAuth(); }
-    } else { el.auth.hidden = true; authShown = false; recoveryShown = false; render(); }
+    } else { el.auth.hidden = true; authShown = false; recoveryShown = false;
+      // ما نعيدش بناء الشاشة وإنت بتكتب في خانة، وإلا القلم يقف في أول السطر
+      const a = document.activeElement;
+      const typing = a && el.body.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName);
+      if (!typing) render();
+    }
     hooks.onChange?.();
   });
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
     toast, start() { if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); } },
-    open(t) { if (t) tab = t; clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = false; if (tab === 'rank') loadRank(); else render(); hooks.onOpen?.(); },
-    close() { clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
+    open(t) { el.sheet.hidden = false; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
+    close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
 }
