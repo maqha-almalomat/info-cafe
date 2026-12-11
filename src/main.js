@@ -28,6 +28,7 @@ function updateHud() {
     $('goChats').textContent = unread ? `💬 الدردشة (${unread})` : '💬 الدردشة';
     $('goChats').classList.toggle('gold', unread > 0);
   }
+  ui.maybeIntro?.();
 }
 // النادل: لو عندك رسائل جديدة يفتح الدردشة، وإلا يفتح طلب جديد
 const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open(backend.chat && backend.chat().unread ? 'chats' : 'order'); };

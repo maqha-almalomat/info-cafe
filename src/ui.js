@@ -15,6 +15,7 @@ export function createUI(backend, hooks) {
   const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
   let tab = 'order', draft = { text: '', price: PRICES[0].value };
   let chat = null, chatTimer = null;   // الدردشة المفتوحة الآن (طلب واحد)
+  let introShown = false;              // صفحة التعريف اتفتحت في الجلسة دي
   let pendingMedia = { images: [], voice: null };   // مرفقات الطلب الجديد قبل النشر
   let recorder = null;                              // مسجّل الصوت الشغال دلوقتي
 
@@ -720,12 +721,16 @@ export function createUI(backend, hooks) {
   });
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
-    toast, start() {
-      if (backend.me()) {
-        el.auth.hidden = true;
-        // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
-        if (!introSeen()) setTimeout(() => { if (el.sheet.hidden) { el.sheet.hidden = false; goTab('intro'); hooks.onOpen?.(); } }, 1200);
-      } else { authShown = true; renderAuth(); }
+    toast,
+    // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
+    maybeIntro() {
+      if (introShown || introSeen() || !backend.me()) return;
+      introShown = true;
+      if (!el.sheet.hidden) return;
+      el.sheet.hidden = false; goTab('intro'); hooks.onOpen?.();
+    },
+    start() {
+      if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); }
     },
     open(t) { el.sheet.hidden = false; if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
