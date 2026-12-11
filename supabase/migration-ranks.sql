@@ -20,6 +20,8 @@ alter table public.cafe_config alter column initial_points set default 0;
 update public.cafe_config set initial_points = 0 where initial_points = 100;
 -- أقل سعر بقى 5 (مهمة صغيرة) — الكبيرة 15 من الواجهة
 update public.cafe_config set min_price = 5 where min_price < 5;
+-- قرار أحمد: شيل نسبة الموقع — اللي بيجاوب ياخد 5 و15 كاملة
+update public.cafe_config set site_cut_percent = 0 where site_cut_percent <> 0;
 
 
 -- ---------- 1ب) التسجيل: ما يعملش منح بقيمة صفر ----------

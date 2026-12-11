@@ -17,7 +17,7 @@ test('تدفق كامل عبر LocalBackend: دعوة، حسابان، طلب، 
   const [r] = b.view().board; b.act('claimRequest', { id: r.id }); b.act('deliverAnswer', { id: r.id, text: 'الربيع والخريف' }); b.signOut();
   await b.signIn({ name: 'سائل', password: 'secret2' }); b.act('acceptAnswer', { id: r.id });
   b.advanceDays(10); b.signOut();
-  await b.signIn({ name: 'مجيب', password: 'secret3' }); assert.equal(b.points(), 18);
+  await b.signIn({ name: 'مجيب', password: 'secret3' }); assert.equal(b.points(), 20);
   // استمرار الجلسة بعد إعادة التحميل
   const b2 = new LocalBackend(st); assert.equal(b2.me().name, 'مجيب');
 });

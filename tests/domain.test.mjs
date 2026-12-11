@@ -54,7 +54,7 @@ test('لا أخذ لطلبك، ولا تسليم من غير الآخذ', () => 
   assert.equal(code(() => D.claimRequest(s, chair.id, { id: r.id }, T0)), 'BAD_STATE');
   assert.equal(code(() => D.deliverAnswer(s, chair.id, { id: r.id, text: 'جواب' }, T0)), 'BAD_STATE');
 });
-test('المسار السعيد: قبول ثم 10 أيام ثم دفع بعد خصم نسبة الموقع', () => {
+test('المسار السعيد: قبول ثم 10 أيام ثم دفع كامل بلا خصم', () => {
   const { s, a, b } = world();
   const r = D.postRequest(s, a.id, { text: 'سؤال المسار السعيد', price: 50 }, T0);
   D.claimRequest(s, b.id, { id: r.id }, T0); D.deliverAnswer(s, b.id, { id: r.id, text: 'الإجابة' }, T0 + 1);
@@ -62,7 +62,7 @@ test('المسار السعيد: قبول ثم 10 أيام ثم دفع بعد خ
   assert.equal(D.balance(s, b.id), 100, 'لا دفع قبل انتهاء المهلة');
   D.tick(s, T0 + 2 + 9 * DAY); assert.equal(r.status, 'accepted');
   D.tick(s, T0 + 2 + 10 * DAY); assert.equal(r.status, 'final');
-  assert.equal(D.balance(s, b.id), 100 + 45); assert.equal(D.balance(s, 'site'), 5); assert.equal(D.balance(s, a.id), 50);
+  assert.equal(D.balance(s, b.id), 100 + 50); assert.equal(D.balance(s, 'site'), 0); assert.equal(D.balance(s, a.id), 50);
   conserved(s);
 });
 test('الإبلاغ بأن الإجابة غلط داخل المهلة يفتح نزاعًا ويجمّد النقاط، وبعد المهلة مرفوض', () => {
@@ -103,7 +103,7 @@ test('اعتراض الآخذ على الرفض ثم اجتماع ثم حكم ب
   assert.equal(m.requesterId, a.id); assert.equal(m.solverId, b.id);
   assert.equal(code(() => D.ruleDispute(s, chair.id, { id: r.id, outcome: 'split', solverShare: 41 }, T0)), 'BAD_SHARE');
   const res = D.ruleDispute(s, chair.id, { id: r.id, outcome: 'split', solverShare: 20 }, T0 + DAY);
-  assert.deepEqual([res.net, res.fee, res.back], [18, 2, 21]);
+  assert.deepEqual([res.net, res.fee, res.back], [20, 0, 21]);
   assert.equal(r.status, 'resolved'); conserved(s);
 });
 test('حكم لصالح السائل يرجّع كل النقاط بلا خصم', () => {

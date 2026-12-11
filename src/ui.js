@@ -569,7 +569,7 @@ export function createUI(backend, hooks) {
     ].filter(Boolean);
 
     return h('div', { class: 'form' }, h('label', {}, 'طلبك للنادل'), text, h('label', {}, `السعر بالنقاط (رصيدك ${backend.points()})`), priceRow,
-      note(`تُحجز النقاط فور النشر، وتُصرف لمقدم الإجابة بعد قبولك وانتهاء مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام، بعد خصم ${CONFIG.SITE_CUT_PERCENT}% للموقع (نسبة مؤقتة).`),
+      note(`تُحجز النقاط فور النشر، وتُصرف كاملة لمقدم الإجابة بعد قبولك وانتهاء مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام — من غير أي خصم.`),
       h('label', {}, 'لو المعلومة صورة أو تسجيل، ارفقها هنا (اختياري)'),
       h('div', { class: 'rulerow' }, imgBtn, recBtn, picker),
       chips.length ? h('div', { class: 'chips' }, ...chips) : null,
