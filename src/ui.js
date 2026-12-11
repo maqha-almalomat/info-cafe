@@ -307,6 +307,85 @@ export function createUI(backend, hooks) {
     catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الحذف.', true); }
   }
 
+  // ---------- بطاقة العضوية (المرحلة 4) ----------
+  const fmtDate = t => new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  function cardTab() {
+    const me = backend.me();
+    const alias = me.pseudonym || me.name;
+    const role = me.role === 'chair' ? 'رئيس المجلس' : 'عضو';
+    const pts = backend.points();
+    const cardEl = h('div', { class: 'mcard' },
+      h('div', {}, h('div', { class: 'mcard-eyebrow' }, 'INFORMATION CAFÉ'), h('div', { class: 'mcard-title' }, 'مقهى المعلومات')),
+      h('div', {}, h('div', { class: 'mcard-alias' }, alias), h('div', { class: 'mcard-role' }, role)),
+      h('div', { class: 'mcard-row' },
+        h('div', {}, h('span', { class: 'k' }, 'النقاط'), h('b', {}, String(pts))),
+        h('div', {}, h('span', { class: 'k' }, 'عضو من'), h('b', {}, fmtDate(me.createdAt)))));
+    return [cardEl,
+      h('button', { class: 'btn', onclick: () => downloadCard({ alias, role, pts, joined: me.createdAt }) }, 'حمّل البطاقة'),
+      h('p', { class: 'hint' }, 'تنزل صورة PNG على جهازك وتقدر تبعتها بنفسك. البطاقة فيها اسمك المستعار ونقاطك وتاريخ انضمامك — مش اسمك الحقيقي.')];
+  }
+
+  // رسم البطاقة على canvas بنفس شكل الموقع، وتنزيلها PNG (بلا خادم وبلا بريد)
+  function drawCard({ alias, role, pts, joined }) {
+    const W = 1080, H = 640;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const rr = (x, y, w, hh, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    const grad = g.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#2a1a10'); grad.addColorStop(1, '#120b08');
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(255,207,138,.06)'; g.lineWidth = 2;
+    for (let i = -H; i < W; i += 36) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke(); }
+    g.strokeStyle = '#ffcf8a'; g.lineWidth = 7; rr(24, 24, W - 48, H - 48, 36); g.stroke();
+    g.strokeStyle = 'rgba(255,207,138,.35)'; g.lineWidth = 2; rr(44, 44, W - 88, H - 88, 28); g.stroke();
+
+    g.textAlign = 'left'; g.fillStyle = '#b49c84';
+    g.font = '500 26px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    g.fillText('I N F O R M A T I O N   C A F É', 90, 132);
+
+    g.direction = 'rtl'; g.textAlign = 'right';
+    g.fillStyle = '#ffcf8a'; g.font = '800 62px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    g.fillText('مقهى المعلومات', W - 90, 215);
+
+    g.fillStyle = '#f3e6d3'; g.font = '800 84px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    const aliasText = String(alias).length > 22 ? String(alias).slice(0, 21) + '…' : String(alias);
+    g.fillText(aliasText, W - 90, 360);
+
+    g.fillStyle = '#b49c84'; g.font = '600 30px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    g.fillText(role, W - 90, 415);
+
+    g.strokeStyle = 'rgba(255,207,138,.25)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(90, 470); g.lineTo(W - 90, 470); g.stroke();
+
+    g.textAlign = 'right'; g.fillStyle = '#b49c84';
+    g.font = '500 26px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    g.fillText('النقاط', W - 90, 520);
+    g.fillText('عضو من', 90 + 300, 520);
+    g.textAlign = 'right'; g.fillStyle = '#ffcf8a';
+    g.font = '800 40px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    g.fillText(String(pts), W - 90, 570);
+    g.textAlign = 'left'; g.fillStyle = '#f3e6d3';
+    g.font = '700 34px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif';
+    g.fillText(fmtDate(joined), 90, 570);
+
+    return c;
+  }
+
+  function downloadCard(info) {
+    try {
+      const c = drawCard(info);
+      c.toBlob(blob => {
+        if (!blob) { toast('تعذّر تجهيز الصورة.', true); return; }
+        const url = URL.createObjectURL(blob);
+        const a = h('a', { href: url, download: 'maqha-card.png' });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast('نزلت البطاقة. لو مش لاقيها، اضغط مطولًا على الصورة واحفظها.');
+      }, 'image/png');
+    } catch (e) { toast('تعذّر تجهيز الصورة.', true); console.error(e); }
+  }
+
   // محادثاتي (من النادل)
   function chatsTab() {
     const th = chatState();
@@ -357,7 +436,7 @@ export function createUI(backend, hooks) {
   }
 
   // ---------- التبويبات ----------
-  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -369,7 +448,7 @@ export function createUI(backend, hooks) {
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
     const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), admin: () => adminTab(v) }[tab]();
     el.body.replaceChildren(...[body].flat());
     // خلّي التبويب المختار ظاهر في شريط التبويبات (على الموبايل الشريط بيتزحلق)
     const sel = el.tabs.querySelector('.tab.sel');

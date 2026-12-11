@@ -76,3 +76,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .bub{position:relative}
 .del{position:absolute;inset-inline-end:6px;top:4px;background:transparent;border:0;color:var(--mut);font-size:.75rem;cursor:pointer;padding:2px 4px;opacity:.7}
 .del:hover{color:var(--bad);opacity:1}
+
+/* بطاقة العضوية (المرحلة 4) */
+.mcard{aspect-ratio:1080/640;background:linear-gradient(140deg,#2a1a10,#120b08);border:2px solid var(--gold);border-radius:18px;padding:16px;display:grid;align-content:space-between;gap:6px;position:relative;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.mcard::before{content:"";position:absolute;inset:8px;border:1px solid rgba(255,207,138,.3);border-radius:12px;pointer-events:none}
+.mcard-eyebrow{letter-spacing:.22em;font-size:.58rem;color:var(--mut)}
+.mcard-title{color:var(--gold);font-weight:800;font-size:1.05rem;margin-top:2px}
+.mcard-alias{font-size:1.5rem;font-weight:800;line-height:1.25;word-break:break-word}
+.mcard-role{color:var(--mut);font-size:.78rem;margin-top:2px}
+.mcard-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-end}
+.mcard-row .k{display:block;color:var(--mut);font-size:.66rem}
+.mcard-row b{color:var(--gold);font-size:.95rem}

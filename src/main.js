@@ -39,6 +39,7 @@ $('myBtn').addEventListener('click', () => ui.open('mine'));
 $('goChats').addEventListener('click', () => ui.open('chats'));
 $('goRank').addEventListener('click', () => ui.open('rank'));
 $('goLounge').addEventListener('click', () => ui.open('lounge'));
+$('goCard').addEventListener('click', () => ui.open('card'));
 
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; keys.add(e.code); if (e.code === 'KeyE') interact(); if (e.code === 'Escape') ui.close(); });
 addEventListener('keyup', e => keys.delete(e.code));
