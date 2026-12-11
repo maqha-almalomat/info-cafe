@@ -1,0 +1,45 @@
+# الرجوع لنسخة احتياطية
+
+النسخ اليومية بتتاخد الساعة ٣ الفجر بتوقيت القاهرة في جدول `public.backups`
+(صورة JSON من: البروفايلات، الدعوات، الطلبات، دفتر النقاط، الاجتماعات، المرفقات، إعدادات المقهى).
+بنحتفظ بآخر 14 يوم.
+
+## تشوف النسخ الموجودة
+
+```sql
+select taken_on, bytes, created_at from public.backups order by taken_on desc;
+```
+
+## ترجع لليوم اللي عايزه
+
+الرجوع مش تلقائي — بنعمله بإيد من SQL Editor بعد ما نتأكد إن الحساب (auth user) بتاع كل بروفايل لسه موجود.
+
+```sql
+-- 1) خد نسخة من الوضع الحالي الأول (عشان تقدر ترجع عنه)
+select public.cafe_backup();
+
+-- 2) شوف اللي في النسخة القديمة
+select taken_on, jsonb_array_length(payload->'requests') as requests,
+       jsonb_array_length(payload->'profiles') as profiles,
+       jsonb_array_length(payload->'ledger') as ledger
+  from public.backups where taken_on = '2026-12-11';
+
+-- 3) رجوع الطلبات ودفتر النقاط (الأنسب إن الخطأ كان في البيانات)
+begin;
+delete from public.requests;
+insert into public.requests select * from jsonb_populate_recordset(null::public.requests,
+  (select payload->'requests' from public.backups where taken_on = '2026-12-11'));
+delete from public.ledger;
+insert into public.ledger select * from jsonb_populate_recordset(null::public.ledger,
+  (select payload->'ledger' from public.backups where taken_on = '2026-12-11'));
+commit;
+```
+
+لو محتاج ترجّع البروفايلات أو الدعوات، نفس الطريقة على `profiles` و`invites`.
+`cafe_config` سطر واحد: `update public.cafe_config set ...` بالقيم اللي في `payload->'config'`.
+
+## ملاحظات
+
+- حسابات الدخول (`auth.users`) مش جوه النسخة؛ لو الحساب اتحذف لازم يتعمل من جديد قبل رجوع بروفايله.
+- ملفات Storage (الصور والفويس) مش جوه النسخة كمان — الجدول بيحتفظ بمساراتها بس.
+- قبل أي رجوع، خد نسخة يدوية الأول بـ`select public.cafe_backup();`
