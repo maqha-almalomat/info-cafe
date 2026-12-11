@@ -153,7 +153,9 @@ export function createWorld(container, opts = {}) {
   const key = new THREE.SpotLight(0xffc98a, 26, 14, 1.0, 0.55, 1.4); key.position.set(0, 4.1, -1.2); key.target.position.set(0, 0, -2.4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.02; scene.add(key); scene.add(key.target);
   const spot = new THREE.SpotLight(0xffe3b8, 16, 9, 0.7, 0.6, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = waiter; scene.add(spot);
   const boardLight = new THREE.SpotLight(0xfff0d0, 12, 7, 0.7, 0.5, 1.5); boardLight.position.set(-5.8, 3.9, 0); boardLight.target = board; scene.add(boardLight);
-  scene.add(new THREE.HemisphereLight(0xffd9b0, 0x2a1a12, 0.5));
+  scene.add(new THREE.HemisphereLight(0xffd9b0, 0x2a1a12, LITE ? 1.1 : 0.5));
+  // الوضع الخفيف مفيش فيه HDRI، فبنعوّض الإضاءة المحيطة بضوء ثابت رخيص عشان المكان ما يبقاش أسود
+  if (LITE) { scene.add(new THREE.AmbientLight(0xffe0bb, 1.0)); scene.background = new THREE.Color(0x1b1109); }
 
   // ===== تحميل المجسمات الحقيقية =====
   const gl = new GLTFLoader();
