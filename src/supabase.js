@@ -179,6 +179,40 @@ export class SupabaseClient {
   }
 
   // نداء دالة في قاعدة البيانات. anon=true للدوال المسموحة قبل تسجيل الدخول.
+  // ---------- الملفات (Storage) ----------
+  // يرفع ملف في المخزن الخاص request-media. المسار يبدأ بمعرّف العضو، وده اللي بتمنعه
+  // سياسة التخزين على أي حد يرفع في مجلد غيره.
+  async uploadObject(bucket, path, blob, mime) {
+    if (!this.session) throw new CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    if (this.session.expires_at && this.now() > this.session.expires_at - 60000) await this.refresh();
+    const res = await this._fetch(this.url + '/storage/v1/object/' + bucket + '/' + encodeURI(path), {
+      method: 'POST',
+      headers: {
+        apikey: this.anonKey,
+        Authorization: 'Bearer ' + this.session.access_token,
+        'Content-Type': mime || 'application/octet-stream',
+        'x-upsert': 'false',
+      },
+      body: blob,
+    });
+    if (!res.ok) {
+      let msg = 'تعذّر رفع الملف.';
+      try { const d = await res.json(); msg = d.message || d.error || msg; } catch { /* تجاهل */ }
+      throw new CafeError('UPLOAD_FAIL', msg);
+    }
+    return true;
+  }
+
+  // لينك موقّع مؤقت لقراءة ملف من المخزن الخاص
+  async signedUrl(bucket, path, expiresIn = 600) {
+    if (!this.session) throw new CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    const r = await this._req('/storage/v1/object/sign/' + bucket + '/' + encodeURI(path),
+      { method: 'POST', body: { expiresIn }, token: this.session.access_token });
+    if (!r.ok) throw rpcError(r);
+    const rel = r.data && r.data.signedURL;
+    return rel ? this.url + '/storage/v1' + rel : null;
+  }
+
   async rpc(fn, args = {}, { anon = false } = {}) {
     if (anon) {
       const r = await this._req('/rest/v1/rpc/' + fn, { method: 'POST', body: args, token: this.anonKey });

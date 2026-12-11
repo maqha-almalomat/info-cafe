@@ -1,5 +1,6 @@
 // الواجهة: شاشة الدخول + لوحة الطاولة (طلب، لوحة المهام، طلباتي، مهامي، رصيدي، الإدارة).
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows } from './domain.js';
+import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -14,6 +15,56 @@ export function createUI(backend, hooks) {
   const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
   let tab = 'order', draft = { text: '', price: '10' };
   let chat = null, chatTimer = null;   // الدردشة المفتوحة الآن (طلب واحد)
+  let pendingMedia = { images: [], voice: null };   // مرفقات الطلب الجديد قبل النشر
+  let recorder = null;                              // مسجّل الصوت الشغال دلوقتي
+
+  // يبدأ/يوقف تسجيل صوتي، وبيرفض أي حاجة أطول من دقيقة
+  async function toggleRec() {
+    if (pendingMedia.voice) { pendingMedia.voice = null; render(); return; }
+    if (recorder) { recorder.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = audioMime();
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks = [];
+      const started = Date.now();
+      let stopped = false;
+      const stop = () => { if (stopped) return; stopped = true; try { mr.stop(); } catch { /* خلاص */ } };
+      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        recorder = null;
+        const durationMs = Math.min(Date.now() - started, MEDIA.MAX_VOICE_MS);
+        const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+        if (!blob.size) { toast('التسجيل فاضي، جرّب تاني.', true); render(); return; }
+        if (blob.size > MEDIA.MAX_BYTES) { toast('التسجيل كبير، جرّب أقصر.', true); render(); return; }
+        pendingMedia.voice = { blob, mime: blob.type, durationMs };
+        render();
+      };
+      mr.start();
+      recorder = { stop };
+      setTimeout(() => { if (recorder) stop(); }, MEDIA.MAX_VOICE_MS);
+      toast('بيسجّل... دوس «وقّف التسجيل» لما تخلص.');
+      render();
+    } catch (e) {
+      toast('الميكروفون مش متاح. لازم تسمح للموقع بالتسجيل من إعدادات المتصفح.', true);
+    }
+  }
+
+  // مرفقات طلب: زر بيجيب اللينكات الموقّعة ويعرض الصور والتسجيل
+  function mediaBtn(r) {
+    const box = h('div', { class: 'mediabox' });
+    return h('div', {},
+      h('button', { class: 'btn small ghost', onclick: async () => {
+        const list = await run(() => backend.mediaFor(r.id));
+        if (!list) return;
+        if (!list.length) { box.replaceChildren(note('مفيش مرفقات على الطلب ده.')); return; }
+        box.replaceChildren(...list.map(m => m.kind === 'image'
+          ? h('a', { href: m.url || '#', target: '_blank', rel: 'noopener' }, h('img', { class: 'thumb', src: m.url || '', alt: 'صورة مرفقة', loading: 'lazy' }))
+          : h('audio', { controls: true, preload: 'none', src: m.url || '' })));
+      } }, '📎 المرفقات'),
+      box);
+  }
   let loungeMsgs = [], loungeNode = null, loungeList = null, loungeInput = null, loungeTimer = null, loungeLoading = false;
 
   function toast(msg, bad = false) { el.toast.textContent = msg; el.toast.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => el.toast.className = 'toast', 3200); }
@@ -414,6 +465,7 @@ export function createUI(backend, hooks) {
     if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
     if (r.status === 'final') x.push(note('نهائي. انتقلت النقاط لمقدم الإجابة بعد خصم نسبة الموقع.'));
+    x.push(mediaBtn(r));
     const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
   }
@@ -431,6 +483,7 @@ export function createUI(backend, hooks) {
     if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
     if (r.status === 'final') x.push(note('نهائي. استلمت النقاط.'));
+    x.push(mediaBtn(r));
     const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
   }
@@ -457,9 +510,49 @@ export function createUI(backend, hooks) {
   function orderTab() {
     const text = h('textarea', { rows: 5, placeholder: 'ما المعلومة التي تريد أن تعرفها؟ اشرح بوضوح ما تحتاجه.', oninput: e => draft.text = e.target.value }, draft.text);
     const price = h('input', { type: 'number', min: CONFIG.MIN_PRICE, step: 1, inputmode: 'numeric', value: draft.price, oninput: e => draft.price = e.target.value });
+
+    // المرفقات: صور مضغوطة في المتصفح + تسجيل صوتي واحد
+    const picker = h('input', {
+      type: 'file', accept: 'image/*', multiple: true, style: 'display:none',
+      onchange: async e => {
+        const room = MEDIA.MAX_IMAGES - pendingMedia.images.length;
+        const files = [...e.target.files].slice(0, Math.max(0, room));
+        for (const f of files) {
+          try { const img = await compressImage(f); pendingMedia.images.push(img); }
+          catch (err) { toast(err && err.message ? err.message : 'تعذّر تجهيز الصورة.', true); }
+        }
+        if (e.target.files.length > files.length) toast(`أقصى عدد صور ${MEDIA.MAX_IMAGES}.`, true);
+        e.target.value = ''; render();
+      },
+    });
+    const imgBtn = h('button', { class: 'btn small ghost', onclick: () => { if (pendingMedia.images.length >= MEDIA.MAX_IMAGES) return toast(`أقصى عدد صور ${MEDIA.MAX_IMAGES}.`, true); picker.click(); } },
+      `📷 صورة (${pendingMedia.images.length}/${MEDIA.MAX_IMAGES})`);
+    const recBtn = canRecord()
+      ? h('button', { class: 'btn small ghost' + (recorder ? ' gold' : ''), onclick: toggleRec },
+        pendingMedia.voice ? '🎙️ التسجيل جاهز — دوس للمسح' : recorder ? '⏹️ وقّف التسجيل' : '🎙️ سجّل فويس (دقيقة)')
+      : null;
+    const chips = [
+      ...pendingMedia.images.map((img, i) => h('span', { class: 'chip' }, `صورة ${i + 1} • ${Math.round(img.blob.size / 1024)} ك.ب`)),
+      pendingMedia.voice ? h('span', { class: 'chip' }, `فويس • ${Math.round((pendingMedia.voice.durationMs || 0) / 1000)} ثانية`) : null,
+    ].filter(Boolean);
+
     return h('div', { class: 'form' }, h('label', {}, 'طلبك للنادل'), text, h('label', {}, `السعر بالنقاط (رصيدك ${backend.points()})`), price,
       note(`تُحجز النقاط فور النشر، وتُصرف لمقدم الإجابة بعد قبولك وانتهاء مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام، بعد خصم ${CONFIG.SITE_CUT_PERCENT}% للموقع (نسبة مؤقتة).`),
-      h('button', { class: 'btn', onclick: async () => { const ok = await run(() => backend.act('postRequest', { text: text.value, price: Number(price.value) }), 'سجّل النادل طلبك على اللوحة'); if (ok) { draft = { text: '', price: '10' }; tab = 'mine'; } render(); } }, 'ارسل الطلب'));
+      h('label', {}, 'لو المعلومة صورة أو تسجيل، ارفقها هنا (اختياري)'),
+      h('div', { class: 'rulerow' }, imgBtn, recBtn, picker),
+      chips.length ? h('div', { class: 'chips' }, ...chips) : null,
+      note('الصور بتتضغط على الموبايل قبل الرفع. الصور والتسجيل بيشوفهم صاحب الطلب والمجيب ورئيس المجلس بس.'),
+      h('button', { class: 'btn', onclick: async () => {
+        const ok = await run(async () => {
+          const created = await backend.act('postRequest', { text: text.value, price: Number(price.value) });
+          const id = created && created.id;
+          if (id && (pendingMedia.images.length || pendingMedia.voice)) {
+            await backend.attachMedia(id, pendingMedia.images, pendingMedia.voice);
+          }
+        }, 'سجّل النادل طلبك على اللوحة');
+        if (ok) { draft = { text: '', price: '10' }; pendingMedia = { images: [], voice: null }; tab = 'mine'; }
+        render();
+      } }, 'ارسل الطلب'));
   }
   function walletTab(v) {
     const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم' };

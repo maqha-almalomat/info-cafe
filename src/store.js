@@ -183,6 +183,10 @@ export class LocalBackend {
     this._save();
     return true;
   }
+  // المرفقات مش موجودة في النسخة المحلية (مفيش مخزن)، فالواجهة بتتعامل معاها كفاضية
+  async attachMedia() { return []; }
+  async mediaFor() { return []; }
+
   async resetMemberPassword(id) {
     if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'هذا الإجراء لرئيس المجلس فقط.');
     const u = this.state.users[id];
@@ -493,6 +497,43 @@ export class SupabaseBackend {
     const code = await this.client.rpc('cafe_create_invite');
     await this.refresh();
     return code;
+  }
+
+  // ---------- الصور والفويس مع الطلب ----------
+  // يرفع الملفات في المخزن ثم يسجّلها على الطلب. لو رفع ملف فشل، الباقي بيكمل
+  // والخطأ بيطلع للواجهة بالعربي، والطلب نفسه بيكون اتنشر خلاص.
+  async attachMedia(requestId, images = [], voice = null) {
+    const me = this.me();
+    if (!me) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    const made = [];
+    const stamp = Date.now().toString(36);
+    let i = 0;
+    for (const img of images) {
+      const path = `${me.id}/${requestId}/${stamp}-${i++}.jpg`;
+      await this.client.uploadObject('request-media', path, img.blob, 'image/jpeg');
+      await this.client.rpc('cafe_add_media', { p_request_id: requestId, p_kind: 'image', p_path: path, p_mime: 'image/jpeg', p_bytes: img.blob.size, p_duration_ms: null });
+      made.push(path);
+    }
+    if (voice && voice.blob) {
+      const ext = /mp4/.test(voice.mime) ? 'm4a' : /ogg/.test(voice.mime) ? 'ogg' : 'webm';
+      const path = `${me.id}/${requestId}/${stamp}-v.${ext}`;
+      await this.client.uploadObject('request-media', path, voice.blob, voice.mime || 'audio/webm');
+      await this.client.rpc('cafe_add_media', { p_request_id: requestId, p_kind: 'voice', p_path: path, p_mime: voice.mime || 'audio/webm', p_bytes: voice.blob.size, p_duration_ms: Math.round(voice.durationMs || 0) });
+      made.push(path);
+    }
+    return made;
+  }
+
+  // قائمة مرفقات طلب بلينكات موقّعة مؤقتة (صاحب الطلب أو المجيب أو رئيس المجلس)
+  async mediaFor(requestId) {
+    const list = await this.client.rpc('cafe_request_media', { p_request_id: requestId });
+    const out = [];
+    for (const m of (list || [])) {
+      let url = null;
+      try { url = await this.client.signedUrl('request-media', m.path, 600); } catch { url = null; }
+      out.push({ ...m, url });
+    }
+    return out;
   }
 
   // أدوات التجربة: تقديم الساعة ومسح البيانات (لرئيس المجلس فقط، والقاعدة تتحقق من ذلك)

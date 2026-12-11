@@ -87,3 +87,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .mcard-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-end}
 .mcard-row .k{display:block;color:var(--mut);font-size:.66rem}
 .mcard-row b{color:var(--gold);font-size:.95rem}
+
+/* مرفقات الطلب: صور مضغوطة وصوت */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.chip { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: rgba(255, 210, 140, .12); border: 1px solid rgba(255, 210, 140, .25); }
+.mediabox { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.mediabox img.thumb { max-width: 120px; max-height: 120px; border-radius: 10px; border: 1px solid rgba(255, 210, 140, .25); display: block; }
+.mediabox audio { width: 100%; max-width: 260px; }
