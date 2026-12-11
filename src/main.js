@@ -23,15 +23,20 @@ function updateHud() {
       box.hidden = false;
       box.textContent = pr.mode === 'names' && names.length ? `في المقهى (${pr.count}): ` + names.join('، ') : `${pr.count} في المقهى الآن`;
     } else box.hidden = true;
+    const unread = backend.chat ? backend.chat().unread : 0;
+    $('goChats').textContent = unread ? `💬 الدردشة (${unread})` : '💬 الدردشة';
+    $('goChats').classList.toggle('gold', unread > 0);
   }
 }
-const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open('order'); };
+// النادل: لو عندك رسائل جديدة يفتح الدردشة، وإلا يفتح طلب جديد
+const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open(backend.chat && backend.chat().unread ? 'chats' : 'order'); };
 $('use').addEventListener('click', interact);
 $('goWaiter').addEventListener('click', () => { world.teleport('waiter'); });
 $('goBoard').addEventListener('click', () => { world.teleport('board'); });
 $('logout').addEventListener('click', () => { ui.close(); backend.signOut(); });
 $('qual').addEventListener('change', e => world.setQuality(e.target.value));
 $('myBtn').addEventListener('click', () => ui.open('mine'));
+$('goChats').addEventListener('click', () => ui.open('chats'));
 
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; keys.add(e.code); if (e.code === 'KeyE') interact(); if (e.code === 'Escape') ui.close(); });
 addEventListener('keyup', e => keys.delete(e.code));

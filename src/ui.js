@@ -1,5 +1,5 @@
 // الواجهة: شاشة الدخول + لوحة الطاولة (طلب، لوحة المهام، طلباتي، مهامي، رصيدي، الإدارة).
-import { CONFIG, DAY, STATUS_LABELS, CafeError } from './domain.js';
+import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError } from './domain.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -13,6 +13,7 @@ const $ = id => document.getElementById(id);
 export function createUI(backend, hooks) {
   const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
   let tab = 'order', draft = { text: '', price: '10' };
+  let chat = null, chatTimer = null;   // الدردشة المفتوحة الآن (طلب واحد)
 
   function toast(msg, bad = false) { el.toast.textContent = msg; el.toast.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => el.toast.className = 'toast', 3200); }
   // يشغّل عملية ويعرض نتيجتها. تقبل المتزامن (النسخة المحلية) وغير المتزامن (الخادم).
@@ -139,6 +140,102 @@ export function createUI(backend, hooks) {
   const act = (name, args, ok) => run(() => { backend.act(name, args); }, ok);
   const note = t => h('p', { class: 'note' }, t);
 
+  // ---------- الدردشة الخاصة عبر النادل (المرحلة 1) ----------
+  const chatState = () => (backend.chat ? backend.chat() : { unread: 0, threads: [] });
+  const threadOf = id => chatState().threads.find(t => t.requestId === id) || null;
+
+  // زر الدردشة على بطاقة طلب أو مهمة (يظهر فقط لما الدردشة تكون مفتوحة)
+  function chatBtn(r) {
+    if (!CHAT_STATUSES.includes(r.status)) return null;
+    const t = threadOf(r.id), n = t ? t.unread : 0;
+    return h('button', { class: 'btn small ghost', onclick: () => openChat(r.id) },
+      '💬 الدردشة عبر النادل' + (n ? ` (${n})` : ''));
+  }
+
+  function openChat(id) {
+    chat = { id, other: '', status: null, open: false, messages: [], lastId: 0, loading: true,
+      node: null, head: null, list: null, input: null, err: null, errShown: false };
+    if (el.sheet.hidden) { el.sheet.hidden = false; hooks.onOpen?.(); }
+    render();
+    loadChat(true);
+    clearInterval(chatTimer);
+    chatTimer = setInterval(() => { if (chat) loadChat(false); }, CHAT.POLL_MS);
+  }
+
+  function closeChat() {
+    clearInterval(chatTimer); chatTimer = null; chat = null;
+    Promise.resolve(backend.chatSummary ? backend.chatSummary() : null).then(() => render(), () => render());
+  }
+
+  async function loadChat(first) {
+    if (!chat) return;
+    const id = chat.id;
+    try {
+      const r = await backend.chatList(id, first ? 0 : chat.lastId);
+      if (!chat || chat.id !== id) return;
+      chat.other = r.other || chat.other || '';
+      chat.status = r.status; chat.open = !!r.open;
+      const got = r.messages || [];
+      if (first) chat.messages = got; else if (got.length) chat.messages = chat.messages.concat(got);
+      for (const m of chat.messages) if (m.id > chat.lastId) chat.lastId = m.id;
+      chat.loading = false; chat.err = null;
+    } catch (e) { chat.err = e; chat.loading = false; }
+    renderChat();
+  }
+
+  async function sendChat() {
+    if (!chat || !chat.input) return;
+    const t = chat.input.value.trim();
+    if (!t) return;
+    if (t.length > CHAT.MAX_LEN) { toast(`الرسالة أطول من ${CHAT.MAX_LEN} حرفًا.`, true); return; }
+    chat.input.value = '';
+    try { await backend.chatSend(chat.id, t); await loadChat(false); }
+    catch (e) { chat.input.value = t; toast(e instanceof CafeError ? e.message : 'تعذّر إرسال الرسالة.', true); }
+  }
+
+  const bubble = m => h('div', { class: 'bub' + (m.mine ? ' me' : '') },
+    h('div', { class: 'bubtxt' }, m.body),
+    h('div', { class: 'bubmeta' }, (m.mine ? 'أنا' : (m.pseudonym || chat?.other || 'عضو')) + ' • ' + fmt(m.at)));
+
+  function renderChat() {
+    if (!chat) { render(); return; }
+    if (!chat.node) {
+      const input = h('textarea', { rows: 1, maxlength: CHAT.MAX_LEN, placeholder: 'اكتب رسالتك…' });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+      chat.input = input;
+      chat.head = h('div', { class: 'meta' }, '');
+      chat.list = h('div', { class: 'chatlist' });
+      chat.node = h('div', { class: 'chatwrap' },
+        h('div', { class: 'chathead' },
+          h('button', { class: 'btn small ghost', onclick: closeChat }, 'رجوع'),
+          h('div', {}, h('b', {}, '💬 الدردشة عبر النادل'), chat.head)),
+        chat.list,
+        h('div', { class: 'chatinput' }, input, h('button', { class: 'btn small', onclick: () => sendChat() }, 'إرسال')),
+        h('p', { class: 'hint' }, 'الكلام هنا بينك وبين الطرف التاني بالأسماء المستعارة. الاسم الحقيقي ما حدش يشوفه غير رئيس المجلس.'));
+      el.body.replaceChildren(chat.node);
+    }
+    chat.head.textContent = (chat.other ? 'مع ' + chat.other : '') + (chat.open ? '' : ' • الدردشة مقفولة');
+    chat.list.replaceChildren(...(chat.messages.length ? chat.messages.map(bubble)
+      : [note(chat.loading ? 'بنفتح الدردشة…' : 'لسه مفيش رسائل. ابدأ إنت.')]));
+    chat.list.scrollTop = chat.list.scrollHeight;
+    chat.input.disabled = !chat.open;
+    chat.input.placeholder = chat.open ? 'اكتب رسالتك…' : 'الدردشة مقفولة على الطلب ده';
+    if (chat.err && !chat.errShown) {
+      chat.errShown = true;
+      toast(chat.err instanceof CafeError ? chat.err.message : 'تعذّر تحميل الدردشة.', true);
+    }
+  }
+
+  // محادثاتي (من النادل)
+  function chatsTab() {
+    const th = chatState();
+    if (!th.threads.length) return [note('مفيش محادثات لسه. لما عضو ياخد طلبك أو تاخد إنت طلب، النادل يفتح لك دردشة معاه.')];
+    return th.threads.map(t => h('div', { class: 'card thread', onclick: () => openChat(t.requestId) },
+      h('div', { class: 'cardhead' }, h('b', {}, t.other || 'عضو'), t.unread ? h('i', { class: 'badge' }, t.unread) : null),
+      h('p', { class: 'txt' }, t.lastBody || 'لسه مفيش رسائل — ابدأ الكلام'),
+      h('div', { class: 'meta' }, (t.mine ? 'طلبك: ' : 'مهمتك: ') + t.text)));
+  }
+
   function mineCard(r) {
     const x = [];
     if (r.answer && ['delivered', 'accepted', 'disputed', 'final', 'resolved', 'rejected'].includes(r.status)) x.push(h('div', { class: 'answer' }, h('b', {}, 'الإجابة: '), r.answer));
@@ -157,6 +254,7 @@ export function createUI(backend, hooks) {
     if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
     if (r.status === 'final') x.push(note('نهائي. انتقلت النقاط لمقدم الإجابة بعد خصم نسبة الموقع.'));
+    const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
   }
   const rulingText = g => g.outcome === 'solver' ? `حُكم لمقدم الإجابة: حصل على ${g.net} نقطة وخُصم ${g.fee} للموقع.` : g.outcome === 'requester' ? 'حُكم لصاحب الطلب: رجعت له كل النقاط.' : `قرار بالتقسيم: لمقدم الإجابة ${g.net} (خُصم ${g.fee} للموقع)، ولصاحب الطلب ${g.back}.`;
@@ -173,21 +271,24 @@ export function createUI(backend, hooks) {
     if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
     if (r.status === 'final') x.push(note('نهائي. استلمت النقاط.'));
+    const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
   }
 
   // ---------- التبويبات ----------
-  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
+    if (chat) return renderChat();
     const v = backend.view(), tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
     el.who.textContent = `${backend.me().name} • ${backend.points()} نقطة`;
     el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => { tab = id; render(); } }, t,
       id === 'board' && v.board.length ? h('i', { class: 'badge' }, v.board.length) : null,
+      id === 'chats' && chatState().unread ? h('i', { class: 'badge' }, chatState().unread) : null,
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
     const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), admin: () => adminTab(v) }[tab]();
     el.body.replaceChildren(...[body].flat());
   }
   function orderTab() {
@@ -240,7 +341,8 @@ export function createUI(backend, hooks) {
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
     toast, start() { if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); } },
-    open(t) { if (t) tab = t; el.sheet.hidden = false; render(); hooks.onOpen?.(); }, close() { el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
+    open(t) { if (t) tab = t; clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = false; render(); hooks.onOpen?.(); },
+    close() { clearInterval(chatTimer); chatTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
 }

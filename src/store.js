@@ -58,6 +58,57 @@ export class LocalBackend {
   }
   signOut() { this.userId = this.data.session = null; this._save(); this._emit(); }
 
+  // دردشة محلية (نسخة التجربة بلا خادم): نفس شكل ما يرجعه الخادم
+  chat() {
+    const out = { unread: 0, threads: [] };
+    if (!this.userId) return out;
+    const store = this.data.chat || {}, reads = this.data.chatRead || {};
+    for (const r of Object.values(this.state.requests)) {
+      if (!r.claimedBy || (r.requesterId !== this.userId && r.claimedBy !== this.userId)) continue;
+      if (!D.CHAT_STATUSES.includes(r.status)) continue;
+      const list = store[r.id] || [], last = list[list.length - 1];
+      const other = this.state.users[r.requesterId === this.userId ? r.claimedBy : r.requesterId];
+      const unread = list.filter(m => m.from !== this.userId && m.id > (reads[r.id] || 0)).length;
+      out.unread += unread;
+      out.threads.push({ requestId: r.id, status: r.status, open: true, mine: r.requesterId === this.userId,
+        text: r.text.slice(0, 90), other: other ? (other.pseudonym || other.name) : null,
+        lastBody: last ? last.body : null, lastAt: last ? last.at : null,
+        lastMine: last ? last.from === this.userId : false, unread });
+    }
+    out.threads.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
+    return out;
+  }
+  _chatParty(id) {
+    const r = this.state.requests[id];
+    if (!r) throw new D.CafeError('NO_REQUEST', 'الطلب غير موجود.');
+    if (r.requesterId !== this.userId && r.claimedBy !== this.userId) throw new D.CafeError('FORBIDDEN', 'الدردشة دي مش لك.');
+    return r;
+  }
+  async chatList(id, after = 0) {
+    const r = this._chatParty(id);
+    const list = (this.data.chat || {})[id] || [];
+    this.data.chatRead = this.data.chatRead || {};
+    this.data.chatRead[id] = list.reduce((a, m) => Math.max(a, m.id), 0);
+    this._save();
+    const other = this.state.users[r.requesterId === this.userId ? r.claimedBy : r.requesterId];
+    return { requestId: id, status: r.status, open: D.CHAT_STATUSES.includes(r.status),
+      other: other ? (other.pseudonym || other.name) : null,
+      messages: list.filter(m => m.id > after).map(m => ({ id: m.id, body: m.body, at: m.at, mine: m.from === this.userId,
+        pseudonym: (this.state.users[m.from] || {}).pseudonym || (this.state.users[m.from] || {}).name })) };
+  }
+  async chatSend(id, text) {
+    const r = this._chatParty(id);
+    if (!D.CHAT_STATUSES.includes(r.status)) throw new D.CafeError('CHAT_CLOSED', 'الدردشة مقفولة على الطلب ده.');
+    const body = String(text || '').trim();
+    if (!body) throw new D.CafeError('BAD_TEXT', 'اكتب رسالة الأول.');
+    if (body.length > D.CHAT.MAX_LEN) throw new D.CafeError('BAD_TEXT', 'الرسالة أطول من ' + D.CHAT.MAX_LEN + ' حرفًا.');
+    this.data.chat = this.data.chat || {};
+    const list = this.data.chat[id] = this.data.chat[id] || [];
+    const m = { id: list.length + 1, from: this.userId, body, at: this.now() };
+    list.push(m); this._save(); this._emit();
+    return { id: m.id, body, at: m.at, mine: true };
+  }
+
   // تنفيذ إجراء من domain.js باسم المستخدم الحالي
   act(name, args = {}) {
     if (!this.userId) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
@@ -115,6 +166,7 @@ export class SupabaseBackend {
     this.userId = null;
     this._me = null; this._points = 0; this._view = { ...EMPTY_VIEW }; this._members = 0;
     this._presence = null;
+    this._chat = { unread: 0, threads: [] };
     this.pollMs = pollMs; this.autoPoll = autoPoll; this._timer = null;
     this.ready = this._boot();
   }
@@ -146,12 +198,31 @@ export class SupabaseBackend {
   view() { return this._view; }
   // من في المقهى الآن: أسماء مستعارة فقط (أو العدد)، والاسم الحقيقي لا يمر من هنا
   presence() { return this._presence || { mode: 'count', count: 0, members: [], me_pseudonym: null }; }
+  // ملخص محادثاتي الخاصة: كم رسالة جديدة وكل المحادثات
+  chat() { return this._chat || { unread: 0, threads: [] }; }
 
   async _presenceTick() {
     try { await this.client.rpc('cafe_heartbeat'); } catch { /* الحضور ليس حرجًا */ }
     const p = await this.client.rpc('cafe_presence_list');
     this._presence = p || null;
     if (this._me && p && p.me_pseudonym) this._me.pseudonym = p.me_pseudonym;
+    try { this._chat = (await this.client.rpc('cafe_chat_summary')) || { unread: 0, threads: [] }; } catch { /* الدردشة ليست حرجة */ }
+  }
+
+  // الدردشة الخاصة لكل طلب: صاحب الطلب ومقدّم الإجابة فقط (ورئيس المجلس يقرأ)
+  async chatSummary() {
+    if (!this.client.session) return { unread: 0, threads: [] };
+    this._chat = (await this.client.rpc('cafe_chat_summary')) || { unread: 0, threads: [] };
+    this._emit();
+    return this._chat;
+  }
+  async chatList(id, after = 0) {
+    return await this.client.rpc('cafe_chat_list', { p_id: id, p_after: after });
+  }
+  async chatSend(id, text) {
+    const out = await this.client.rpc('cafe_chat_send', { p_id: id, p_text: text });
+    try { this._chat = (await this.client.rpc('cafe_chat_summary')) || this._chat; } catch { /* تجاهل */ }
+    return out;
   }
 
   async _boot() {
@@ -191,6 +262,7 @@ export class SupabaseBackend {
     if (!v || !v.me) {
       this._me = null; this.userId = null; this._points = 0;
       this._view = { ...EMPTY_VIEW };
+      this._chat = { unread: 0, threads: [] };
       return;
     }
     this._me = { id: v.me.id, name: v.me.name, role: v.me.role, createdAt: v.me.createdAt, stats: v.me.stats || {} };

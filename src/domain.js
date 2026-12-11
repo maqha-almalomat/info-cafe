@@ -13,6 +13,16 @@ export const CONFIG = {
 export const DAY = 86400000;
 export const BOOTSTRAP_CODE = 'FOUNDER';
 
+// الدردشة الخاصة لكل طلب (المرحلة 1). نفس الأرقام في cafe_config داخل قاعدة البيانات.
+export const CHAT = {
+  MAX_LEN: 400,        // أقصى طول للرسالة الواحدة
+  RATE_PER_10MIN: 20,  // أقصى عدد رسائل من عضو واحد في 10 دقائق
+  POLL_MS: 4000,       // كل قد إيه نسأل الخادم عن رسائل جديدة والدردشة مفتوحة
+};
+// الحالات التي تكون فيها الدردشة مفتوحة: طلب أخذه عضو وسابه أو خلص لسه
+// (مفتوح بلا مجيب = مفيش حد تتكلم معاه، ومنتهي = الكلام انتهى).
+export const CHAT_STATUSES = ['claimed', 'delivered', 'rejected', 'disputed', 'accepted'];
+
 export class CafeError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const fail = (code, msg) => { throw new CafeError(code, msg); };
 
