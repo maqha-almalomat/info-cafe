@@ -25,12 +25,16 @@ delete from public.lounge_messages
  where sender_id in (select id from public.profiles
                       where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب'));
 
+-- مهم: السطر الأخير لازم يشترط request_id is not null، وإلا يمسح كل حركات دفتر النقاط
+-- (منها الرصيد الابتدائي للأعضاء الحقيقيين) لما جدول الطلبات يبقى فاضي.
 delete from public.ledger
  where from_account in (select id::text from public.profiles
                          where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب'))
     or to_account in (select id::text from public.profiles
                        where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب'))
-    or request_id not in (select id from public.requests);
+    or (request_id is not null and request_id not in (select id from public.requests));
+
+delete from public.invites where code = 'CHAIRTEST1';   -- دعوة رئيس مجلس مؤقتة للاختبار
 
 delete from public.request_messages
  where request_id not in (select id from public.requests);
