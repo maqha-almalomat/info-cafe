@@ -94,3 +94,11 @@ function loop(now) {
   world.frame(dt); requestAnimationFrame(loop);
 }
 updateHud(); requestAnimationFrame(loop);
+
+// PWA: تسجيل الـservice worker عشان الموقع يتثبت كتطبيق ويفتح لو النت فصل
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { scope: '../' })
+      .catch(() => { /* مش حرج: الموقع بيفضل شغال عادي */ });
+  });
+}
