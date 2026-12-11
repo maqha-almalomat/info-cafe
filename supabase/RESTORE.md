@@ -43,3 +43,20 @@ commit;
 - حسابات الدخول (`auth.users`) مش جوه النسخة؛ لو الحساب اتحذف لازم يتعمل من جديد قبل رجوع بروفايله.
 - ملفات Storage (الصور والفويس) مش جوه النسخة كمان — الجدول بيحتفظ بمساراتها بس.
 - قبل أي رجوع، خد نسخة يدوية الأول بـ`select public.cafe_backup();`
+
+## نسخة حسابات الدخول (auth.users)
+
+في نفس كرون الـ٣ صباح بناخد صورة من `auth.users` في `backups_private.auth_users`
+(نفس المدة: 14 يوم). الجدول مش مكشوف للـAPI: مفيش أي policy، ومفيش صلاحية لـ`anon` ولا `authenticated`.
+
+```sql
+select taken_on, bytes, jsonb_array_length(payload->'users') as users
+  from backups_private.auth_users order by taken_on desc;
+```
+
+لو حساب اتمسح بالغلط ورجعنا بروفايله، لازم الأول نرجّع حساب الدخول بتاعه. أسهل طريقة آمنة:
+تكريت الحساب من Dashboard ← Authentication ← Add user بنفس الإيميل، وبعدين تظبيط
+`encrypted_password` من الصورة لو محتاج نفس كلمة المرور القديمة (ده بيتطلب صلاحية postgres في SQL Editor).
+
+**تحذير:** الصورة فيها `encrypted_password` (هاش bcrypt). ممنوع نسخها أو تصديرها لأي مكان
+بره المشروع، وممنوع تظهر في أي لوج أو رسالة.
