@@ -436,7 +436,7 @@ export function createUI(backend, hooks) {
   }
 
   // ---------- التبويبات ----------
-  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -448,7 +448,7 @@ export function createUI(backend, hooks) {
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
     const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     el.body.replaceChildren(...[body].flat());
     // خلّي التبويب المختار ظاهر في شريط التبويبات (على الموبايل الشريط بيتزحلق)
     const sel = el.tabs.querySelector('.tab.sel');
@@ -466,10 +466,54 @@ export function createUI(backend, hooks) {
     return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('نقاط تجريبية مجانية، بلا قيمة نقدية في هذه المرحلة.'),
       ...(v.ledger.length ? v.ledger.map(e => h('div', { class: 'row' }, h('span', {}, names[e.reason] || e.reason), h('b', { class: e.to === backend.userId ? 'plus' : 'minus' }, (e.to === backend.userId ? '+' : '−') + e.amount), h('span', { class: 'meta' }, fmt(e.at)))) : [])];
   }
+  // كلمة المرور من غير إيميل: العضو يغيّرها بنفسه بكلمته الحالية
+  function passwordTab() {
+    const cur = pwField('كلمة المرور الحالية');
+    const nw = pwField('كلمة المرور الجديدة (6 أحرف على الأقل)', 'new-password');
+    const nw2 = pwField('اكتبها مرة تانية', 'new-password');
+    return [
+      note('تغيير كلمة المرور من هنا ما بيحتاجش إيميل: اكتب كلمتك الحالية والجديدة.'),
+      h('div', { class: 'form' },
+        h('label', {}, 'كلمة المرور الحالية'), cur,
+        h('label', {}, 'كلمة المرور الجديدة'), nw,
+        h('label', {}, 'تأكيد كلمة المرور الجديدة'), nw2,
+        h('button', { class: 'btn', onclick: async () => {
+          if (nw.value !== nw2.value) return toast('الكلمتين مش زي بعض.', true);
+          const ok = await run(() => backend.changePassword(cur.value, nw.value), 'اتغيرت كلمة المرور. استخدمها في الدخول من الآن.');
+          if (ok) render();
+        } }, 'غيّر كلمة المرور')),
+      note('نسيت كلمتك الحالية؟ رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، ويبعتها لك بنفسه.')];
+  }
+
   function adminTab(v) {
     const out = [];
     out.push(h('h3', {}, 'دعوات الدخول'), h('button', { class: 'btn small', onclick: async () => { await run(async () => { const c = await backend.newInviteCode(); const link = `${location.origin}${location.pathname}?invite=${c}`; navigator.clipboard?.writeText(link).catch(() => { }); render(); }, 'نُسخ رابط الدعوة (يعمل مرة واحدة)'); } }, 'إنشاء رابط دعوة'));
     for (const i of v.invites.slice(0, 8)) out.push(h('div', { class: 'row' }, h('code', {}, i.code), h('span', { class: 'meta' }, i.usedBy ? 'مستخدم' : 'متاح'), i.usedBy ? null : h('button', { class: 'btn small ghost', onclick: () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}?invite=${i.code}`).then(() => toast('نُسخ الرابط')) }, 'نسخ')));
+    // أعضاء المقهى: رئيس المجلس يعمل كلمة مرور جديدة ويبعتها للعضو بنفسه
+    out.push(h('h3', {}, 'أعضاء المقهى'));
+    if (backend.membersList == null) {
+      out.push(note('بنجيب قائمة الأعضاء...'));
+      Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
+    } else if (!backend.membersList.length) {
+      out.push(note('لا يوجد أعضاء غيرك.'));
+    } else {
+      for (const m of backend.membersList) {
+        out.push(h('div', { class: 'row' },
+          h('span', {}, m.pseudonym, m.role === 'chair' ? ' (رئيس المجلس)' : ''),
+          h('span', { class: 'meta' }, `${m.name} • ${m.points} نقطة • ${m.solved} مهمة`),
+          h('button', { class: 'btn small ghost', onclick: () => { if (confirm(`كلمة مرور جديدة لـ ${m.pseudonym}؟ كلمته القديمة هتبقى مش شغالة.`)) run(async () => { await backend.resetMemberPassword(m.id); render(); }, 'اتعملت كلمة مرور جديدة'); } }, 'كلمة مرور جديدة')));
+      }
+    }
+    if (backend.lastPassword) {
+      const lp = backend.lastPassword;
+      out.push(h('div', { class: 'card' },
+        h('b', {}, `كلمة المرور الجديدة لـ ${lp.pseudonym}`),
+        h('code', { class: 'big', dir: 'ltr' }, lp.password),
+        note('هتظهر مرة واحدة بس. انسخها وابعتها للعضو بنفسك (واتساب أو أي طريقة تفضّلها).'),
+        h('div', { class: 'rulerow' },
+          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(lp.password).then(() => toast('نُسخت كلمة المرور')).catch(() => toast('النسخ مش متاح، اكتبها بإيدك', true)); } }, 'نسخ كلمة المرور'),
+          h('button', { class: 'btn small ghost', onclick: () => { backend.lastPassword = null; render(); } }, 'إخفاء'))));
+    }
     out.push(h('h3', {}, `النزاعات (${v.disputes.length})`));
     if (!v.disputes.length) out.push(note('لا توجد نزاعات.'));
     for (const r of v.disputes) {

@@ -163,7 +163,40 @@ export class LocalBackend {
   }
   // للتجربة فقط: تقديم الساعة لاختبار المهل (3 و10 أيام)
   advanceDays(n) { this.data.offset += n * D.DAY; this._tick(); this._save(); this._emit(); }
-  resetAll() { this.data = { state: D.initState(), auth: {}, session: null, offset: 0 }; this.userId = null; this._save(); this._emit(); }
+  resetAll() { this.data = { state: D.initState(), auth: {}, session: null, offset: 0 }; this.userId = null; this.lastPassword = null; this.membersList = null; this._save(); this._emit(); }
+
+  // ---------- كلمة المرور من غير إيميل (النسخة المحلية) ----------
+  async loadMembers() {
+    this.membersList = Object.values(this.state.users).map(u => ({ id: u.id, name: u.name, pseudonym: u.pseudonym || u.name, role: u.role,
+      joinedAt: u.createdAt, points: D.balance(this.state, u.id), solved: u.stats.solved }));
+    return this.membersList;
+  }
+  async changePassword(current, next) {
+    const u = this.me();
+    if (!u) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    const pw = String(next || '');
+    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور الجديدة 6 أحرف على الأقل.');
+    const a = this.data.auth[u.id];
+    if (!a || a.hash !== await hash(a.salt, String(current || ''))) throw new D.CafeError('WRONG_PASSWORD', 'كلمة المرور الحالية غلط.');
+    const salt = rand(12);
+    this.data.auth[u.id] = { salt, hash: await hash(salt, pw) };
+    this._save();
+    return true;
+  }
+  async resetMemberPassword(id) {
+    if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'هذا الإجراء لرئيس المجلس فقط.');
+    const u = this.state.users[id];
+    if (!u) throw new D.CafeError('NO_USER', 'العضو غير موجود.');
+    const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    let pw = '';
+    for (let i = 0; i < 10; i++) pw += alpha[Math.floor(Math.random() * alpha.length)];
+    pw += String(100 + Math.floor(Math.random() * 900));
+    const salt = rand(12);
+    this.data.auth[u.id] = { salt, hash: await hash(salt, pw) };
+    this._save();
+    this.lastPassword = { id, pseudonym: u.pseudonym || u.name, name: u.name, password: pw };
+    return this.lastPassword;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -394,17 +427,29 @@ export class SupabaseBackend {
   }
 
   // يبعت لينك استعادة كلمة المرور على البريد
+  // خطأ الإيميل يتحوّل لرسالة عربية مفهومة بدل خطأ الخادم الخام
+  _emailFail(e) {
+    const m = String((e && (e.message || e.error_description || e.detail)) || '');
+    if (/rate limit|too many|429|over_email_send_rate_limit|email.*limit|smtp/i.test(m)) {
+      return new D.CafeError('EMAIL_LIMIT',
+        'إرسال الإيميلات متوقف مؤقتًا (حد الخطة المجانية). مش مشكلة في حسابك: رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، أو جرّب تاني بعد شوية.');
+    }
+    return e instanceof D.CafeError ? e : new D.CafeError('EMAIL_FAIL', 'تعذّر إرسال الإيميل دلوقتي. جرّب تاني، أو اطلب من رئيس المجلس كلمة مرور جديدة.');
+  }
+
   async requestPasswordReset(email) {
     const mail = String(email || '').trim().toLowerCase();
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح، مثل name@gmail.com.');
-    await this.client.requestPasswordReset(mail, { redirectTo: this.redirectTo });
+    try { await this.client.requestPasswordReset(mail, { redirectTo: this.redirectTo }); }
+    catch (e) { throw this._emailFail(e); }
     return true;
   }
 
   async resendConfirmation(email) {
     const mail = String(email || '').trim().toLowerCase();
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح.');
-    await this.client.resendConfirmation(mail, { redirectTo: this.redirectTo });
+    try { await this.client.resendConfirmation(mail, { redirectTo: this.redirectTo }); }
+    catch (e) { throw this._emailFail(e); }
     return true;
   }
 
@@ -453,6 +498,26 @@ export class SupabaseBackend {
   // أدوات التجربة: تقديم الساعة ومسح البيانات (لرئيس المجلس فقط، والقاعدة تتحقق من ذلك)
   async advanceDays(n) { await this.client.rpc('cafe_advance_days', { p_days: n }); await this.refresh(); }
   async resetAll() { await this.client.rpc('cafe_reset_all'); await this.refresh(); }
+
+  // ---------- كلمة المرور من غير إيميل ----------
+  // قائمة الأعضاء (رئيس المجلس فقط — القاعدة ترفض غيره)
+  async loadMembers() { this.membersList = await this.client.rpc('cafe_members'); return this.membersList; }
+
+  // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
+  async changePassword(current, next) {
+    const pw = String(next || '');
+    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور الجديدة 6 أحرف على الأقل.');
+    await this.client.rpc('cafe_change_own_password', { p_current: String(current || ''), p_new: pw });
+    return true;
+  }
+
+  // رئيس المجلس يعمل كلمة مرور جديدة لعضو، وتظهر مرة واحدة عشان يبعتها له بنفسه
+  async resetMemberPassword(id) {
+    const r = await this.client.rpc('cafe_reset_member_password', { p_id: id });
+    this.lastPassword = r;
+    try { await this.loadMembers(); } catch { /* القائمة تتحدّث في المرة الجاية */ }
+    return r;
+  }
 }
 
 // اختيار الطبقة: الخادم لو الإعدادات موجودة، وإلا النسخة المحلية
