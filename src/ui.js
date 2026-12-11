@@ -225,12 +225,13 @@ export function createUI(backend, hooks) {
   }
 
   // لا نعيد بناء شاشة الدخول مع كل تحديث من الخادم: إعادة البناء أثناء الكتابة تمسح ما كتبه المستخدم
-  let authShown = false;
+  let authShown = false, recoveryShown = false;
   backend.subscribe(() => {
     if (!backend.me()) {
       el.auth.hidden = false; el.sheet.hidden = true;
-      if (!authShown) { authShown = true; renderAuth(); }
-    } else { el.auth.hidden = true; authShown = false; render(); }
+      // لينك استعادة كلمة المرور يصل بعد أول رسم للشاشة، فلازم نعرض شاشة كلمة المرور الجديدة
+      if (!authShown || (backend.recovery && !recoveryShown)) { authShown = true; recoveryShown = !!backend.recovery; renderAuth(); }
+    } else { el.auth.hidden = true; authShown = false; recoveryShown = false; render(); }
     hooks.onChange?.();
   });
   $('sheetClose').addEventListener('click', () => api.close());
