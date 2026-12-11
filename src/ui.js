@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 
 export function createUI(backend, hooks) {
   const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
-  let tab = 'order', authMode = 'signin', draft = { text: '', price: '10' };
+  let tab = 'order', draft = { text: '', price: '10' };
 
   function toast(msg, bad = false) { el.toast.textContent = msg; el.toast.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => el.toast.className = 'toast', 3200); }
   // يشغّل عملية ويعرض نتيجتها. تقبل المتزامن (النسخة المحلية) وغير المتزامن (الخادم).
@@ -27,23 +27,99 @@ export function createUI(backend, hooks) {
   };
 
   // ---------- الدخول ----------
+  let authMode = 'signin';   // signin | signup | reset | pending
+  let pendingEmail = '';
+  let lastEmail = '';
+  const byEmail = () => backend.authKind?.() === 'email';
+  const emailField = (value = '') => h('input', { type: 'email', placeholder: 'البريد الإلكتروني', autocomplete: 'email', dir: 'ltr', inputmode: 'email', value });
+  const pwField = (ph, ac = 'current-password') => h('input', { type: 'password', placeholder: ph, autocomplete: ac, dir: 'ltr' });
+  const linkBtn = (label, fn) => h('button', { class: 'btn small ghost', onclick: fn }, label);
+
+  function authShell(...kids) {
+    return h('div', { class: 'authbox' },
+      h('div', { class: 'eyebrow' }, 'INFORMATION CAFÉ'), h('h1', {}, 'مقهى المعلومات'), ...kids);
+  }
+
+  // شاشة كلمة مرور جديدة (بعد فتح لينك الاستعادة)
+  function newPasswordBox() {
+    const pw = pwField('كلمة المرور الجديدة (6 أحرف على الأقل)', 'new-password');
+    const pw2 = pwField('اكتبها مرة تانية', 'new-password');
+    return authShell(
+      h('p', { class: 'lead' }, 'اختار كلمة مرور جديدة لحسابك.'),
+      pw, pw2,
+      h('button', { class: 'btn', onclick: async () => {
+        if (pw.value !== pw2.value) return toast('الكلمتين مش زي بعض.', true);
+        const ok = await run(() => backend.setNewPassword(pw.value), 'اتغيرت كلمة المرور. أهلاً بيك في المقهى');
+        if (ok) renderAuth();
+      } }, 'احفظ كلمة المرور'),
+      linkBtn('إلغاء', async () => { await run(() => backend.cancelRecovery()); renderAuth(); }),
+      h('p', { class: 'hint' }, 'اللينك يشتغل مرة واحدة. لو انتهت صلاحيته، اطلب واحد جديد من «نسيت كلمة المرور».'));
+  }
+
+  // بعد التسجيل: بنستنى تأكيد البريد
+  function pendingBox() {
+    const mail = pendingEmail || lastEmail;
+    return authShell(
+      h('p', { class: 'lead' }, 'بعتنالك لينك تأكيد على بريدك. افتحه من نفس الجهاز اللي بتسجّل منه، وهتدخل المقهى أوتوماتيك.'),
+      h('div', { class: 'answer' }, h('b', {}, mail)),
+      linkBtn('ابعته تاني', async () => { await run(() => backend.resendConfirmation(mail), 'بعتناه تاني. راجع بريدك ومجلد الرسائل غير المرغوب فيها'); }),
+      linkBtn('رجوع', () => { authMode = 'signin'; renderAuth(); }),
+      h('p', { class: 'hint' }, 'لو مفيش رسالة، استنى دقيقة وجرّب «ابعته تاني».'));
+  }
+
+  // نسيت كلمة المرور: نطلب البريد ونبعت اللينك
+  function resetBox() {
+    const mail = emailField(lastEmail);
+    return authShell(
+      h('p', { class: 'lead' }, 'اكتب بريدك اللي سجّلت بيه، وهنبعتلك لينك تعمل بيه كلمة مرور جديدة.'),
+      mail,
+      h('button', { class: 'btn', onclick: async () => {
+        lastEmail = mail.value.trim();
+        const ok = await run(() => backend.requestPasswordReset(lastEmail), 'لو البريد مسجّل عندنا، اللينك في السكة. راجع بريدك.');
+        if (ok) { authMode = 'signin'; renderAuth(); }
+      } }, 'ابعت لينك الاستعادة'),
+      linkBtn('رجوع', () => { authMode = 'signin'; renderAuth(); }));
+  }
+
   function renderAuth() {
+    if (backend.notice) {
+      toast(backend.notice === 'otp_expired' || backend.notice === 'flow_state_expired' ? 'اللينك انتهت صلاحيته. اطلب لينك جديد.' : 'اللينك مش صالح. اطلب لينك جديد.', true);
+      backend.notice = null;
+    }
+    if (backend.recovery) { el.auth.replaceChildren(newPasswordBox()); return; }
+    if (authMode === 'pending') { el.auth.replaceChildren(pendingBox()); return; }
+    if (authMode === 'reset') { el.auth.replaceChildren(resetBox()); return; }
+
     const invite = new URLSearchParams(location.search).get('invite') || '';
-    const name = h('input', { placeholder: 'الاسم', autocomplete: 'username' }), pw = h('input', { type: 'password', placeholder: 'كلمة المرور (6 أحرف على الأقل)', autocomplete: 'current-password' });
+    const signup = authMode === 'signup';
+    const name = h('input', { placeholder: 'الاسم', autocomplete: 'name' });
+    const mail = emailField(lastEmail);
+    const pw = pwField(signup ? 'كلمة المرور (6 أحرف على الأقل)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
     const go = h('button', { class: 'btn', onclick: async () => {
-      try { authMode === 'signin' ? await backend.signIn({ name: name.value, password: pw.value }) : await backend.signUp({ name: name.value, password: pw.value, inviteCode: code.value }); }
-      catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر: ' + e.message, true); }
-    } }, authMode === 'signin' ? 'دخول' : 'إنشاء حساب');
+      lastEmail = byEmail() ? mail.value.trim() : '';
+      try {
+        if (signup) {
+          const r = await backend.signUp({ name: name.value, email: mail.value, password: pw.value, inviteCode: code.value });
+          if (r && r.pending) { pendingEmail = r.email || lastEmail; authMode = 'pending'; renderAuth(); }
+        } else {
+          await backend.signIn(byEmail() ? { email: mail.value, password: pw.value } : { name: name.value, password: pw.value });
+        }
+      } catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر: ' + e.message, true); }
+    } }, signup ? 'إنشاء حساب' : 'دخول');
     const first = !Object.keys(backend.state.users).length;
-    el.auth.replaceChildren(h('div', { class: 'authbox' },
-      h('div', { class: 'eyebrow' }, 'INFORMATION CAFÉ'), h('h1', {}, 'مقهى المعلومات'),
+    el.auth.replaceChildren(authShell(
       h('p', { class: 'lead' }, 'الدخول بدعوة خاصة فقط. اطلب معلومة من النادل، أو خذ مهمة من اللوحة.'),
       h('div', { class: 'seg' },
         h('button', { class: authMode === 'signin' ? 'sel' : '', onclick: () => { authMode = 'signin'; renderAuth(); } }, 'لدي حساب'),
         h('button', { class: authMode === 'signup' ? 'sel' : '', onclick: () => { authMode = 'signup'; renderAuth(); } }, 'لدي دعوة')),
-      name, pw, authMode === 'signup' ? code : null, go,
-      first && authMode === 'signup' ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
+      signup ? name : null,
+      byEmail() ? mail : (signup ? null : name),
+      pw,
+      signup ? code : null,
+      go,
+      !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
+      first && signup ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
       h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.')));
   }
 

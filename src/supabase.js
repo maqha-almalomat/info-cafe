@@ -11,11 +11,15 @@ const AUTH_ERRORS = {
   user_already_exists: ['NAME_TAKEN', 'الاسم مستخدم.'],
   email_exists: ['NAME_TAKEN', 'الاسم مستخدم.'],
   weak_password: ['BAD_PASSWORD', 'كلمة المرور ضعيفة، جرّب كلمة أطول.'],
-  email_not_confirmed: ['NEED_CONFIRM', 'الحساب محتاج تأكيد بريد، وده مش متاح دلوقتي.'],
+  email_not_confirmed: ['NEED_CONFIRM', 'لازم تأكد بريدك الأول. افتح اللينك اللي بعتناه على بريدك وبعدها ادخل.'],
+  otp_expired: ['LINK_EXPIRED', 'اللينك انتهت صلاحيته. اطلب لينك جديد.'],
+  flow_state_expired: ['LINK_EXPIRED', 'اللينك انتهت صلاحيته. اطلب لينك جديد.'],
+  flow_state_not_found: ['LINK_EXPIRED', 'اللينك مش صالح. اطلب لينك جديد.'],
+  same_password: ['SAME_PASSWORD', 'كلمة المرور الجديدة لازم تختلف عن القديمة.'],
   over_email_send_rate_limit: ['RATE_LIMIT', 'محاولات كتير، استنى شوية وجرّب تاني.'],
   over_request_rate_limit: ['RATE_LIMIT', 'محاولات كتير، استنى شوية وجرّب تاني.'],
   signup_disabled: ['SIGNUP_OFF', 'فتح حسابات جديدة مقفول حاليًا.'],
-  email_address_invalid: ['BAD_EMAIL', 'تعذّر تجهيز الحساب، جرّب اسمًا مختلفًا.'],
+  email_address_invalid: ['BAD_EMAIL', 'البريد ده مش صالح، راجع كتابته.'],
   validation_failed: ['BAD_INPUT', 'البيانات غير صالحة.'],
 };
 
@@ -40,14 +44,32 @@ function rpcError(res) {
   return new CafeError(code, msg);
 }
 
-const norm = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
-// بريد ثابت مشتق من الاسم — نفس الاسم يعطي نفس البريد دائمًا
-export async function emailForName(name, domain = 'info-cafe.app') {
-  const data = new TextEncoder().encode('info-cafe:' + norm(name));
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-  return 'u' + hex.slice(0, 32) + '@' + domain;
+// بريد حقيقي: الحساب الآن بالإيميل وكلمة المرور، والبريد يأتي من شاشة التسجيل.
+
+export function isEmail(s) {
+  const v = String(s ?? '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) && v.length <= 254;
+}
+
+// يقرأ ما يعيده Supabase في عنوان الصفحة بعد الضغط على لينك في البريد:
+//   تأكيد/استعادة:  #access_token=...&refresh_token=...&type=signup|recovery
+//   خطأ:            #error=access_denied&error_code=otp_expired&error_description=...
+// يُرجع { hasParams, access_token, refresh_token, type, error, error_code }
+export function parseAuthRedirect(href) {
+  const out = { hasParams: false, access_token: null, refresh_token: null, type: null, error: null, error_code: null };
+  const raw = String(href || '');
+  const hashAt = raw.indexOf('#');
+  if (hashAt < 0) return out;
+  const params = new URLSearchParams(raw.slice(hashAt + 1));
+  if (![...params.keys()].length) return out;
+  out.hasParams = true;
+  out.access_token = params.get('access_token');
+  out.refresh_token = params.get('refresh_token');
+  out.type = params.get('type');
+  out.error = params.get('error');
+  out.error_code = params.get('error_code');
+  return out;
 }
 
 export class SupabaseClient {
@@ -92,12 +114,46 @@ export class SupabaseClient {
     return { ok: res.ok, status: res.status, data };
   }
 
-  async signUp(email, password) {
-    const r = await this._req('/auth/v1/signup', { method: 'POST', body: { email, password } });
+  async signUp(email, password, { redirectTo = '' } = {}) {
+    const q = redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : '';
+    const r = await this._req('/auth/v1/signup' + q, { method: 'POST', body: { email, password } });
     if (!r.ok) throw authError(r);
+    // لو تأكيد البريد مفعّل: يرجع المستخدم بلا جلسة، ولازم يفتح اللينك اللي في بريده
     if (!r.data?.access_token) return { session: null, user: r.data?.user ?? null };
     this._storeTokens(r.data);
     return { session: this.session, user: r.data.user };
+  }
+
+  // يبعت لينك استعادة كلمة المرور. Supabase لا يقول إن البريد غير مسجّل (حماية للخصوصية).
+  async requestPasswordReset(email, { redirectTo = '' } = {}) {
+    const q = redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : '';
+    const r = await this._req('/auth/v1/recover' + q, { method: 'POST', body: { email } });
+    if (!r.ok) throw authError(r);
+    return true;
+  }
+
+  // يعيد إرسال لينك تأكيد البريد
+  async resendConfirmation(email, { redirectTo = '' } = {}) {
+    const q = redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : '';
+    const r = await this._req('/auth/v1/resend' + q, { method: 'POST', body: { type: 'signup', email } });
+    if (!r.ok) throw authError(r);
+    return true;
+  }
+
+  // يضع كلمة مرور جديدة للحساب صاحب الجلسة الحالية (بعد فتح لينك الاستعادة)
+  async updatePassword(password) {
+    if (!this.session) throw new CafeError('NO_SESSION', 'اللينك انتهت صلاحيته. اطلب لينك جديد.');
+    if (this.session.expires_at && this.now() > this.session.expires_at - 60000) await this.refresh();
+    const r = await this._req('/auth/v1/user', { method: 'PUT', body: { password }, token: this.session.access_token });
+    if (!r.ok) throw authError(r);
+    return true;
+  }
+
+  // جلسة جاهزة وصلت من رابط في البريد
+  setSessionFromTokens({ access_token, refresh_token, expires_in }) {
+    if (!access_token) return null;
+    this._storeTokens({ access_token, refresh_token, expires_in: Number(expires_in) || 3600 });
+    return this.session;
   }
 
   async signInWithPassword(email, password) {

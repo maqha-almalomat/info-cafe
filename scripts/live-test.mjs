@@ -1,25 +1,27 @@
 // اختبار حقيقي على مشروع Supabase نفسه: حسابان، طلب، أخذ، تسليم، قبول، ثم انتهاء مهلة الدفع.
 // التشغيل: node scripts/live-test.mjs
+// ملاحظة: يحتاج «تأكيد البريد» مُقفلًا مؤقتًا في إعدادات Supabase، وإلا لن يحصل الحساب على جلسة.
+// البريد من متغيرات البيئة: LIVE_A_EMAIL و LIVE_B_EMAIL (بريدان حقيقيان أو مؤقتان).
 // يحذف بياناته في النهاية عبر SQL منفصل (انظر supabase/cleanup-test.sql).
-import { SupabaseClient, emailForName } from '../src/supabase.js';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, AUTH_EMAIL_DOMAIN } from '../src/config.js';
+import { SupabaseClient } from '../src/supabase.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config.js';
 
 const log = (label, value) => console.log('\n### ' + label + '\n' + JSON.stringify(value, null, 2));
 const storage = { _m: new Map(), getItem(k) { return this._m.get(k) ?? null; }, setItem(k, v) { this._m.set(k, v); }, removeItem(k) { this._m.delete(k); } };
 
-async function account(name, invite) {
+async function account(name, invite, email) {
   const client = new SupabaseClient({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, storage: { _m: new Map(), getItem(k) { return this._m.get(k) ?? null; }, setItem(k, v) { this._m.set(k, v); }, removeItem(k) { this._m.delete(k); } } });
-  const email = await emailForName(name, AUTH_EMAIL_DOMAIN);
-  await client.signUp(email, 'TestPass123!');
+  const res = await client.signUp(email, 'TestPass123!');
+  if (!res.session) throw new Error('لا توجد جلسة: تأكيد البريد مفعّل. اقفله مؤقتًا لتشغيل هذا الاختبار.');
   const profile = await client.rpc('cafe_register', { p_name: name, p_invite: invite });
   return { client, email, profile };
 }
 
-const a = await account('اختبار أ', 'FOUNDER');
+const a = await account('اختبار أ', 'FOUNDER', process.env.LIVE_A_EMAIL || 'live-a@example.com');
 log('الحساب الأول (صاحب الطلب)', { ...a.profile, email: a.email });
 
 const invite = await a.client.rpc('cafe_create_invite');
-const b = await account('اختبار ب', invite);
+const b = await account('اختبار ب', invite, process.env.LIVE_B_EMAIL || 'live-b@example.com');
 log('الحساب الثاني (المجيب) + رمز الدعوة الذي استُخدم', { ...b.profile, email: b.email, invite });
 
 const before = await a.client.rpc('cafe_view');

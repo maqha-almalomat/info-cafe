@@ -3,10 +3,11 @@
 // SupabaseBackend = النسخة الحقيقية: حسابات ونقاط وطلبات مشتركة بين كل الأجهزة، والقواعد نفسها محفوظة داخل قاعدة البيانات.
 // الواجهة (ui.js) تتعامل مع نفس الدوال في الحالتين.
 import * as D from './domain.js';
-import { SupabaseClient, emailForName } from './supabase.js';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, AUTH_EMAIL_DOMAIN } from './config.js';
+import { SupabaseClient, parseAuthRedirect, isEmail } from './supabase.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL } from './config.js';
 
 const KEY = 'info_cafe_demo_v1';
+const PENDING_KEY = 'info_cafe_pending_v1';
 const enc = new TextEncoder();
 async function hash(salt, pw) {
   const buf = await crypto.subtle.digest('SHA-256', enc.encode(salt + ':' + pw));
@@ -25,6 +26,7 @@ export class LocalBackend {
     this._tick();
   }
   kind() { return 'تجريبي محلي'; }
+  authKind() { return 'name'; }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit() { for (const f of this.listeners) f(); }
   _save() { try { this.storage?.setItem(KEY, JSON.stringify(this.data)); } catch { this.persistent = false; } }
@@ -91,9 +93,16 @@ const EMPTY_VIEW = { board: [], mine: [], tasks: [], disputes: [], invites: [], 
 
 export class SupabaseBackend {
   constructor({ url = SUPABASE_URL, anonKey = SUPABASE_ANON_KEY, storage = null, client = null,
-                pollMs = 20000, autoPoll = true, now = () => Date.now(), emailDomain = AUTH_EMAIL_DOMAIN } = {}) {
+                pollMs = 20000, autoPoll = true, now = () => Date.now(),
+                redirectTo = SITE_URL, href = null } = {}) {
     this.client = client || new SupabaseClient({ url, anonKey, storage, now });
-    this.emailDomain = emailDomain;
+    this.storage = storage;
+    this.redirectTo = redirectTo;
+    this.href = href;
+    this.recovery = false;   // المستخدم فتح لينك استعادة كلمة المرور، فنعرض شاشة كلمة مرور جديدة
+    this.notice = null;      // رسالة تظهر مرة واحدة (لينك منتهي مثلًا)
+    this.pendingError = null;
+    this.pending = this._loadPending();
     this.listeners = new Set();
     this.userId = null;
     this._me = null; this._points = 0; this._view = { ...EMPTY_VIEW }; this._members = 0;
@@ -101,6 +110,22 @@ export class SupabaseBackend {
     this.ready = this._boot();
   }
   kind() { return 'خادم مشترك (Supabase)'; }
+  authKind() { return 'email'; }
+
+  _loadPending() {
+    try { const raw = this.storage?.getItem(PENDING_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  }
+  _setPending(p) { this.pending = p; try { this.storage?.setItem(PENDING_KEY, JSON.stringify(p)); } catch { /* التخزين غير متاح */ } }
+  _clearPending() { this.pending = null; try { this.storage?.removeItem(PENDING_KEY); } catch { /* التخزين غير متاح */ } }
+
+  // بعد فتح لينك من البريد نمسح الهاش من العنوان حتى لا يُستهلك مرة أخرى عند التحديث
+  _clearUrlHash() {
+    try {
+      if (typeof history !== 'undefined' && typeof location !== 'undefined' && location.hash) {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+    } catch { /* مش مشكلة */ }
+  }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit() { for (const f of [...this.listeners]) { try { f(); } catch (e) { console.error(e); } } }
 
@@ -114,6 +139,25 @@ export class SupabaseBackend {
   async _boot() {
     try {
       await this.client.load();
+      // هل وصل المستخدم من لينك في بريده (تأكيد أو استعادة كلمة مرور)؟
+      const link = parseAuthRedirect(this.href ?? (typeof location !== 'undefined' ? location.href : ''));
+      if (link.hasParams) {
+        if (link.access_token) {
+          this.client.setSessionFromTokens(link);
+          if (link.type === 'recovery') this.recovery = true;
+        } else if (link.error) {
+          this.notice = link.error_code || link.error;
+        }
+        this._clearUrlHash();
+      }
+      if (this.recovery) { this._emit(); return this; }
+      if (this.client.session && this.pending) {
+        // حساب اتأكد بريده: نكمّل إنشاء الملف الذي لم يُنشأ وقت التسجيل
+        try {
+          await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite });
+          this._clearPending();
+        } catch (e) { this.pendingError = e; console.error('تعذّر إكمال التسجيل', e); }
+      }
       if (this.client.session) await this.refresh();
       else {
         const st = await this.client.rpc('cafe_public_stats', {}, { anon: true });
@@ -158,8 +202,12 @@ export class SupabaseBackend {
   }
   _stopPolling() { if (this._timer) { clearInterval(this._timer); this._timer = null; } }
 
-  async signUp({ name, password, inviteCode }) {
+  async signUp({ name, email, password, inviteCode }) {
     const pw = String(password || '');
+    const mail = String(email || '').trim().toLowerCase();
+    const nm = String(name || '').trim().replace(/\s+/g, ' ');
+    if (nm.length < 2) throw new D.CafeError('BAD_NAME', 'اكتب اسمك (حرفين على الأقل).');
+    if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح، مثل name@gmail.com.');
     if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
     const invite = String(inviteCode || '').trim().toUpperCase();
     // نفحص الدعوة قبل إنشاء أي حساب، حتى لا نترك حسابات ناقصة
@@ -168,26 +216,72 @@ export class SupabaseBackend {
       throw new D.CafeError(st?.reason || 'BAD_INVITE',
         st?.reason === 'INVITE_USED' ? 'رابط الدعوة استُخدم من قبل.' : 'رابط الدعوة غير صالح.');
     }
-    const email = await emailForName(name, this.emailDomain);
-    const res = await this.client.signUp(email, pw);
-    if (!res.session) await this.client.signInWithPassword(email, pw);
-    await this.client.rpc('cafe_register', { p_name: String(name || '').trim(), p_invite: invite });
+    const res = await this.client.signUp(mail, pw, { redirectTo: this.redirectTo });
+    // نحتفظ بالاسم والدعوة حتى لو احتاج الحساب تأكيد بريد: يكمل التسجيل بعد فتح اللينك
+    this._setPending({ name: nm, invite, email: mail });
+    if (!res.session) return { pending: true, email: mail };
+    await this.client.rpc('cafe_register', { p_name: nm, p_invite: invite });
+    this._clearPending();
     await this.refresh();
     this._startPolling();
-    return this.me();
+    return { pending: false, me: this.me() };
   }
 
-  async signIn({ name, password }) {
-    const email = await emailForName(name, this.emailDomain);
-    await this.client.signInWithPassword(email, String(password || ''));
-    const v = await this.refresh();
+  async signIn({ email, password }) {
+    const mail = String(email || '').trim().toLowerCase();
+    if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب البريد اللي سجّلت بيه، مثل name@gmail.com.');
+    await this.client.signInWithPassword(mail, String(password || ''));
+    let v = null;
+    try { v = await this.refresh(); } catch { v = null; }
     if (!v || !v.me) {
+      // الحساب موجود في الخادم لكن ملفه ناقص (تأكيد بريد لم يكتمل، أو انقطعت العملية)
+      if (this.pending) {
+        try {
+          await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite });
+          this._clearPending();
+          await this.refresh();
+          if (this.me()) { this._startPolling(); return this.me(); }
+        } catch (e) { await this.client.signOut(); throw e; }
+      }
       await this.client.signOut();
       this._apply(null); this._emit();
       throw new D.CafeError('NO_USER', 'الحساب مش مكتمل. اعمل حساب جديد برمز دعوة.');
     }
     this._startPolling();
     return this.me();
+  }
+
+  // يبعت لينك استعادة كلمة المرور على البريد
+  async requestPasswordReset(email) {
+    const mail = String(email || '').trim().toLowerCase();
+    if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح، مثل name@gmail.com.');
+    await this.client.requestPasswordReset(mail, { redirectTo: this.redirectTo });
+    return true;
+  }
+
+  async resendConfirmation(email) {
+    const mail = String(email || '').trim().toLowerCase();
+    if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح.');
+    await this.client.resendConfirmation(mail, { redirectTo: this.redirectTo });
+    return true;
+  }
+
+  // بعد فتح لينك الاستعادة: يضع كلمة المرور الجديدة ويدخل المقهى
+  async setNewPassword(password) {
+    const pw = String(password || '');
+    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
+    await this.client.updatePassword(pw);
+    this.recovery = false;
+    await this.refresh();
+    this._startPolling();
+    return this.me();
+  }
+
+  // المستخدم أغلق شاشة الاستعادة بدون تغيير كلمة المرور
+  async cancelRecovery() {
+    this.recovery = false;
+    await this.client.signOut();
+    this._apply(null); this._emit();
   }
 
   async signOut() {

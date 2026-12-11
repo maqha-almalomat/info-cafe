@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SupabaseBackend, LocalBackend, createBackend } from '../src/store.js';
-import { SupabaseClient, emailForName } from '../src/supabase.js';
+import { SupabaseClient, parseAuthRedirect, isEmail } from '../src/supabase.js';
 import { CafeError } from '../src/domain.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
@@ -20,6 +20,7 @@ class Fake {
     this.ledger = [];
     this.calls = [];
     this.expired = new Set();
+    this.confirm = false;   // true = تأكيد البريد مفعّل، فلا جلسة من التسجيل
     this.seq = 0;
     this.fetch = this.fetch.bind(this);
   }
@@ -113,11 +114,12 @@ class Fake {
     const path = String(url).replace('https://x.supabase.co', '');
     const body = init.body ? JSON.parse(init.body) : {};
     this.calls.push([path, body]);
-    if (path === '/auth/v1/signup') {
+    if (path.startsWith('/auth/v1/signup')) {
       const known = this.users.get(body.email);
       if (known) return reply(200, { user: { id: known.id, email: body.email } }); // حساب موجود بدون جلسة
       const id = 'u' + (this.users.size + 1);
       this.users.set(body.email, { id, password: body.password });
+      if (this.confirm) return reply(200, { user: { id, email: body.email } });
       return reply(200, this.session(id));
     }
     if (path.startsWith('/auth/v1/token?grant_type=password')) {
@@ -129,6 +131,15 @@ class Fake {
       const id = String(body.refresh_token || '').split('.')[1];
       if (!this.users.has(id) && !this.profiles.has(id)) return reply(400, { code: 'invalid_grant', message: 'Invalid Refresh Token' });
       return reply(200, this.session(id));
+    }
+    if (path.startsWith('/auth/v1/recover')) return reply(200, {});
+    if (path.startsWith('/auth/v1/resend')) return reply(200, {});
+    if (path === '/auth/v1/user') {
+      const id = this.uidFrom(init.headers || {});
+      if (!id) return reply(401, { code: 'no_session', message: 'no session' });
+      const u = [...this.users.values()].find(x => x.id === id);
+      if (u) u.password = body.password;
+      return reply(200, { id });
     }
     if (path === '/auth/v1/logout') return reply(204);
     if (path.startsWith('/rest/v1/rpc/')) {
@@ -152,21 +163,22 @@ test('التسجيل: يفحص الدعوة، ينشئ الحساب، يستهل
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
   assert.equal(b.me(), null);
-  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'aaaaaa' });
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'aaaaaa' });
   assert.equal(b.me().name, 'أحمد');
   assert.equal(b.points(), 100);
   assert.equal(fake.invites.get('AAAAAA').used_by, b.userId);
   const order = fake.calls.map(c => c[0]);
-  assert.ok(order.indexOf('/rest/v1/rpc/cafe_invite_status') < order.indexOf('/auth/v1/signup'), 'الدعوة تُفحص قبل إنشاء الحساب');
-  assert.ok(order.indexOf('/auth/v1/signup') < order.indexOf('/rest/v1/rpc/cafe_register'), 'التسجيل يأتي بعد إنشاء حساب الدخول');
+  const at = p => order.findIndex(x => x.startsWith(p));
+  assert.ok(at('/rest/v1/rpc/cafe_invite_status') < at('/auth/v1/signup'), 'الدعوة تُفحص قبل إنشاء الحساب');
+  assert.ok(at('/auth/v1/signup') < at('/rest/v1/rpc/cafe_register'), 'التسجيل يأتي بعد إنشاء حساب الدخول');
 });
 
 test('الدعوة المستخدمة لا تُنشئ حسابًا جديدًا', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const first = mk(fake); await first.b.ready;
-  await first.b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await first.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   const second = mk(fake); await second.b.ready;
-  await assert.rejects(() => second.b.signUp({ name: 'سارة', password: 'secret2', inviteCode: 'AAAAAA' }),
+  await assert.rejects(() => second.b.signUp({ name: 'سارة', email: 'sara@test.com', password: 'secret2', inviteCode: 'AAAAAA' }),
     e => e instanceof CafeError && e.code === 'INVITE_USED');
   assert.equal(fake.users.size, 1, 'لم يُنشأ حساب دخول ثانٍ');
 });
@@ -174,9 +186,9 @@ test('الدعوة المستخدمة لا تُنشئ حسابًا جديدًا'
 test('كلمة مرور خطأ ترجع رسالة عربية واضحة', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await b.signOut();
-  await assert.rejects(() => b.signIn({ name: 'أحمد', password: 'خطأ' }),
+  await assert.rejects(() => b.signIn({ email: 'ahmed@test.com', password: 'خطأ' }),
     e => e.code === 'BAD_LOGIN' && /كلمة المرور/.test(e.message));
 });
 
@@ -184,7 +196,7 @@ test('الجلسة تُحفظ وتُستعاد بعد إعادة تحميل ال
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const storage = mem();
   const one = mk(fake, storage); await one.b.ready;
-  await one.b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await one.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   const two = mk(fake, storage); await two.b.ready;
   assert.equal(two.b.me().name, 'أحمد');
   assert.equal(two.b.points(), 100);
@@ -194,8 +206,8 @@ test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، ق
   const fake = new Fake(); fake.addInvite('AAAAAA'); fake.addInvite('BBBBBB');
   const a = mk(fake); const b = mk(fake);
   await a.b.ready; await b.b.ready;
-  await a.b.signUp({ name: 'سائل', password: 'secret1', inviteCode: 'AAAAAA' });
-  await b.b.signUp({ name: 'مجيب', password: 'secret2', inviteCode: 'BBBBBB' });
+  await a.b.signUp({ name: 'سائل', email: 'asker@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.b.signUp({ name: 'مجيب', email: 'solver@test.com', password: 'secret2', inviteCode: 'BBBBBB' });
 
   await a.b.act('postRequest', { text: 'ما عاصمة أستراليا؟', price: 30 });
   assert.equal(a.b.points(), 70);
@@ -218,7 +230,7 @@ test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، ق
 test('أخطاء القاعدة تصل كـ CafeError بالرمز والرسالة العربية', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await assert.rejects(() => b.act('postRequest', { text: 'طلب غالي جدًا', price: 500 }),
     e => e instanceof CafeError && e.code === 'NO_POINTS' && /رصيدك/.test(e.message));
 });
@@ -226,7 +238,7 @@ test('أخطاء القاعدة تصل كـ CafeError بالرمز والرسا�
 test('توكن منتهي: تُجدَّد الجلسة ويُعاد النداء مرة واحدة', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b, client } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   fake.expired.add(client.session.access_token);
   const before = fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_view').length;
   await b.refresh();
@@ -240,7 +252,7 @@ test('الخروج يمسح الجلسة والمستخدم', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const storage = mem();
   const { b } = mk(fake, storage); await b.ready;
-  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await b.signOut();
   assert.equal(b.me(), null);
   assert.equal(b.points(), 0);
@@ -250,18 +262,79 @@ test('الخروج يمسح الجلسة والمستخدم', async () => {
 test('رئيس المجلس فقط ينشئ دعوة (القاعدة في الخادم تُبلَّغ كما هي)', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await assert.rejects(() => b.newInviteCode(), e => e.code === 'NOT_CHAIR');
 });
 
-test('بريد الحساب مشتق من الاسم وثابت', async () => {
-  const a = await emailForName('Ahmed  Gamal', 'info-cafe.app');
-  const b = await emailForName(' ahmed gamal ', 'info-cafe.app');
-  const c = await emailForName('أحمد جمال', 'info-cafe.app');
-  assert.equal(a, b);
-  assert.notEqual(a, c);
-  assert.match(a, /^u[0-9a-f]{32}@info-cafe\.app$/);
-  assert.match(c, /^u[0-9a-f]{32}@info-cafe\.app$/);
+test('روابط البريد: قراءة الجلسة من الهاش والأخطاء', () => {
+  const ok = parseAuthRedirect('https://x.github.io/info-cafe/#access_token=abc&refresh_token=def&expires_in=3600&type=recovery');
+  assert.equal(ok.hasParams, true);
+  assert.equal(ok.type, 'recovery');
+  assert.equal(ok.access_token, 'abc');
+  const bad = parseAuthRedirect('https://x.github.io/info-cafe/#error=access_denied&error_code=otp_expired');
+  assert.equal(bad.error_code, 'otp_expired');
+  assert.equal(bad.access_token, null);
+  assert.equal(parseAuthRedirect('https://x.github.io/info-cafe/').hasParams, false);
+});
+
+test('البريد الصالح والغير صالح', () => {
+  assert.ok(isEmail('ahmed.gamal@gmail.com'));
+  assert.ok(!isEmail('ahmed@gmail'));
+  assert.ok(!isEmail('ah med@gmail.com'));
+  assert.ok(!isEmail(''));
+});
+
+test('استعادة كلمة المرور: تطلب اللينك بالبريد وترجع لعنوان الموقع', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b } = mk(fake); await b.ready;
+  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signOut();
+  await b.requestPasswordReset('ahmed@test.com');
+  const call = fake.calls.filter(c => c[0].startsWith('/auth/v1/recover')).pop();
+  assert.ok(call, 'طلب لينك الاستعادة');
+  assert.equal(call[1].email, 'ahmed@test.com');
+  assert.match(call[0], /redirect_to=/);
+  await assert.rejects(() => b.requestPasswordReset('مش بريد'), e => e.code === 'BAD_EMAIL');
+});
+
+test('فتح لينك الاستعادة يضع كلمة مرور جديدة ويدخل المقهى', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const storage = mem();
+  const one = mk(fake, storage); await one.b.ready;
+  await one.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  const uid = one.b.userId;
+  await one.b.signOut();
+  // المستخدم فتح لينك الاستعادة: الجلسة وصلت في الهاش
+  const token = fake.newToken(uid);
+  const two = new SupabaseBackend({ client: new SupabaseClient({ url: 'https://x.supabase.co', anonKey: 'ANON', fetch: fake.fetch, storage, now: () => 1_700_000_000_000 }),
+    storage, autoPoll: false, href: 'https://x.github.io/info-cafe/#access_token=' + token + '&refresh_token=ref.' + uid + '.9&type=recovery' });
+  await two.ready;
+  assert.equal(two.recovery, true);
+  assert.equal(two.me(), null, 'شاشة كلمة المرور قبل أي شيء');
+  await two.setNewPassword('newsecret');
+  assert.equal(two.recovery, false);
+  assert.equal(two.me().name, 'أحمد');
+  assert.ok(fake.calls.some(c => c[0] === '/auth/v1/user'), 'نداء تحديث كلمة المرور');
+});
+
+test('التسجيل مع تأكيد البريد: يحتفظ بالاسم والدعوة ويكمل بعد فتح اللينك', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  fake.confirm = true;   // الخادم لا يرجع جلسة حتى يُأكَّد البريد
+  const storage = mem();
+  const one = mk(fake, storage); await one.b.ready;
+  const r = await one.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  assert.equal(r.pending, true);
+  assert.equal(one.b.me(), null);
+  assert.ok(storage.getItem('info_cafe_pending_v1'), 'الاسم والدعوة محفوظان');
+  const uid = fake.users.get('ahmed@test.com').id;
+  const token = fake.newToken(uid);
+  const two = new SupabaseBackend({ client: new SupabaseClient({ url: 'https://x.supabase.co', anonKey: 'ANON', fetch: fake.fetch, storage, now: () => 1_700_000_000_000 }),
+    storage, autoPoll: false, href: 'https://x.github.io/info-cafe/#access_token=' + token + '&refresh_token=ref.' + uid + '.8&type=signup' });
+  await two.ready;
+  assert.equal(two.me().name, 'أحمد');
+  assert.equal(two.points(), 100);
+  assert.equal(fake.invites.get('AAAAAA').used_by, uid);
+  assert.equal(storage.getItem('info_cafe_pending_v1'), null, 'مسحنا المعلّق بعد النجاح');
 });
 
 test('بدون إعدادات، تُستخدم النسخة المحلية', () => {

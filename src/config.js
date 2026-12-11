@@ -4,6 +4,6 @@
 export const SUPABASE_URL = 'https://fvxilelcgpbowqgwwsjq.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2eGlsZWxjZ3Bib3dxZ3d3c2pxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTcxNTQsImV4cCI6MjExMjU3MzE1NH0.IHYcK7Ne11Y5GuNlBrLoWmjB7NWSMPbdciHVbjctIbg';
 
-// الحساب في Supabase يعتمد على بريد إلكتروني، والواجهة تسأل عن الاسم فقط.
-// فنشتق بريدًا ثابتًا من الاسم: نفس الاسم يعطي نفس البريد في التسجيل والدخول.
-export const AUTH_EMAIL_DOMAIN = 'info-cafe.app';
+// عنوان الموقع المنشور. روابط تأكيد البريد واستعادة كلمة المرور تعود إليه،
+// فلازم يكون مسجّلًا في Supabase → Authentication → URL Configuration.
+export const SITE_URL = 'https://maqha-almalomat.github.io/info-cafe/';
