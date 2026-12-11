@@ -93,6 +93,7 @@ export function createUI(backend, hooks) {
     const invite = new URLSearchParams(location.search).get('invite') || '';
     const signup = authMode === 'signup';
     const name = h('input', { placeholder: 'الاسم', autocomplete: 'name' });
+    const alias = h('input', { placeholder: 'الاسم المستعار (اللي هيظهر في المقهى)', maxlength: 20, autocomplete: 'off' });
     const mail = emailField(lastEmail);
     const pw = pwField(signup ? 'كلمة المرور (6 أحرف على الأقل)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
@@ -100,7 +101,7 @@ export function createUI(backend, hooks) {
       lastEmail = byEmail() ? mail.value.trim() : '';
       try {
         if (signup) {
-          const r = await backend.signUp({ name: name.value, email: mail.value, password: pw.value, inviteCode: code.value });
+          const r = await backend.signUp({ name: name.value, pseudonym: alias.value, email: mail.value, password: pw.value, inviteCode: code.value });
           if (r && r.pending) { pendingEmail = r.email || lastEmail; authMode = 'pending'; renderAuth(); }
         } else {
           await backend.signIn(byEmail() ? { email: mail.value, password: pw.value } : { name: name.value, password: pw.value });
@@ -114,11 +115,13 @@ export function createUI(backend, hooks) {
         h('button', { class: authMode === 'signin' ? 'sel' : '', onclick: () => { authMode = 'signin'; renderAuth(); } }, 'لدي حساب'),
         h('button', { class: authMode === 'signup' ? 'sel' : '', onclick: () => { authMode = 'signup'; renderAuth(); } }, 'لدي دعوة')),
       signup ? name : null,
+      signup ? alias : null,
       byEmail() ? mail : (signup ? null : name),
       pw,
       signup ? code : null,
       go,
       !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
+      signup ? h('p', { class: 'hint' }, 'الاسم الحقيقي ما حدش يشوفه غير رئيس المجلس. الاسم المستعار هو اللي بيظهر لأعضاء المقهى.') : null,
       first && signup ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
       h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.')));
   }

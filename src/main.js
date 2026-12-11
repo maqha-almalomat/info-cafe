@@ -14,7 +14,16 @@ ui.start();
 
 function updateHud() {
   const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
-  if (me) { $('who').textContent = me.name + (me.role === 'chair' ? ' • رئيس المجلس' : ''); $('pts').textContent = backend.points() + ' نقطة'; }
+  if (me) {
+    $('who').textContent = (me.pseudonym || me.name) + (me.role === 'chair' ? ' • رئيس المجلس' : '');
+    $('pts').textContent = backend.points() + ' نقطة';
+    const pr = backend.presence ? backend.presence() : null, box = $('present');
+    const names = pr && pr.members ? pr.members.map(m => (m.me ? 'أنت' : m.pseudonym)) : [];
+    if (pr && pr.count > 0) {
+      box.hidden = false;
+      box.textContent = pr.mode === 'names' && names.length ? `في المقهى (${pr.count}): ` + names.join('، ') : `${pr.count} في المقهى الآن`;
+    } else box.hidden = true;
+  }
 }
 const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open('order'); };
 $('use').addEventListener('click', interact);

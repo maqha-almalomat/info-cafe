@@ -27,6 +27,12 @@ export class LocalBackend {
   }
   kind() { return 'تجريبي محلي'; }
   authKind() { return 'name'; }
+  presence() {
+    const me = this.me();
+    if (!me) return { mode: 'names', count: 0, members: [], me_pseudonym: null };
+    const alias = me.pseudonym || me.name;
+    return { mode: 'names', count: 1, members: [{ pseudonym: alias, me: true, chair: me.role === 'chair' }], me_pseudonym: alias };
+  }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit() { for (const f of this.listeners) f(); }
   _save() { try { this.storage?.setItem(KEY, JSON.stringify(this.data)); } catch { this.persistent = false; } }
@@ -36,9 +42,11 @@ export class LocalBackend {
   isChair() { return this.me()?.role === 'chair'; }
   points() { return this.userId ? D.balance(this.state, this.userId) : 0; }
 
-  async signUp({ name, password, inviteCode }) {
+  async signUp({ name, password, inviteCode, pseudonym }) {
     if (String(password || '').length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
     const u = D.registerUser(this.state, { name, inviteCode }, this.now());
+    const alias = String(pseudonym || '').trim();
+    if (alias) { u.pseudonym = alias; this.state.users[u.id].pseudonym = alias; }
     const salt = rand(12); this.data.auth[u.id] = { salt, hash: await hash(salt, password) };
     this.userId = this.data.session = u.id; this._save(); this._emit(); return u;
   }
@@ -106,6 +114,7 @@ export class SupabaseBackend {
     this.listeners = new Set();
     this.userId = null;
     this._me = null; this._points = 0; this._view = { ...EMPTY_VIEW }; this._members = 0;
+    this._presence = null;
     this.pollMs = pollMs; this.autoPoll = autoPoll; this._timer = null;
     this.ready = this._boot();
   }
@@ -135,6 +144,15 @@ export class SupabaseBackend {
   isChair() { return this._me?.role === 'chair'; }
   points() { return this._points; }
   view() { return this._view; }
+  // من في المقهى الآن: أسماء مستعارة فقط (أو العدد)، والاسم الحقيقي لا يمر من هنا
+  presence() { return this._presence || { mode: 'count', count: 0, members: [], me_pseudonym: null }; }
+
+  async _presenceTick() {
+    try { await this.client.rpc('cafe_heartbeat'); } catch { /* الحضور ليس حرجًا */ }
+    const p = await this.client.rpc('cafe_presence_list');
+    this._presence = p || null;
+    if (this._me && p && p.me_pseudonym) this._me.pseudonym = p.me_pseudonym;
+  }
 
   async _boot() {
     try {
@@ -154,7 +172,7 @@ export class SupabaseBackend {
       if (this.client.session && this.pending) {
         // حساب اتأكد بريده: نكمّل إنشاء الملف الذي لم يُنشأ وقت التسجيل
         try {
-          await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite });
+          await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite, p_pseudonym: this.pending.pseudonym });
           this._clearPending();
         } catch (e) { this.pendingError = e; console.error('تعذّر إكمال التسجيل', e); }
       }
@@ -191,6 +209,7 @@ export class SupabaseBackend {
     if (!this.client.session) { this._apply(null); this._emit(); return null; }
     const v = await this.client.rpc('cafe_view');
     this._apply(v);
+    if (v && v.me) { try { await this._presenceTick(); } catch { /* تجاهل */ } }
     this._emit();
     return v;
   }
@@ -202,11 +221,13 @@ export class SupabaseBackend {
   }
   _stopPolling() { if (this._timer) { clearInterval(this._timer); this._timer = null; } }
 
-  async signUp({ name, email, password, inviteCode }) {
+  async signUp({ name, email, password, inviteCode, pseudonym }) {
     const pw = String(password || '');
     const mail = String(email || '').trim().toLowerCase();
     const nm = String(name || '').trim().replace(/\s+/g, ' ');
+    const alias = String(pseudonym || '').trim().replace(/\s+/g, ' ');
     if (nm.length < 2) throw new D.CafeError('BAD_NAME', 'اكتب اسمك (حرفين على الأقل).');
+    if (alias.length < 2 || alias.length > 20) throw new D.CafeError('BAD_ALIAS', 'الاسم المستعار من 2 إلى 20 حرفًا.');
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح، مثل name@gmail.com.');
     if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
     const invite = String(inviteCode || '').trim().toUpperCase();
@@ -218,9 +239,9 @@ export class SupabaseBackend {
     }
     const res = await this.client.signUp(mail, pw, { redirectTo: this.redirectTo });
     // نحتفظ بالاسم والدعوة حتى لو احتاج الحساب تأكيد بريد: يكمل التسجيل بعد فتح اللينك
-    this._setPending({ name: nm, invite, email: mail });
+    this._setPending({ name: nm, invite, email: mail, pseudonym: alias });
     if (!res.session) return { pending: true, email: mail };
-    await this.client.rpc('cafe_register', { p_name: nm, p_invite: invite });
+    await this.client.rpc('cafe_register', { p_name: nm, p_invite: invite, p_pseudonym: alias });
     this._clearPending();
     await this.refresh();
     this._startPolling();
@@ -237,7 +258,7 @@ export class SupabaseBackend {
       // الحساب موجود في الخادم لكن ملفه ناقص (تأكيد بريد لم يكتمل، أو انقطعت العملية)
       if (this.pending) {
         try {
-          await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite });
+          await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite, p_pseudonym: this.pending.pseudonym });
           this._clearPending();
           await this.refresh();
           if (this.me()) { this._startPolling(); return this.me(); }

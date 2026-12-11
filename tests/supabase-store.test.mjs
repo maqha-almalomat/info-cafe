@@ -58,7 +58,7 @@ class Fake {
         if (!inv) throw pgFail('BAD_INVITE', 'رابط الدعوة غير صالح.');
         if (inv.used_by) throw pgFail('INVITE_USED', 'رابط الدعوة استُخدم من قبل.');
         if ([...this.profiles.values()].some(x => x.name.toLowerCase() === String(args.p_name).toLowerCase())) throw pgFail('NAME_TAKEN', 'الاسم مستخدم.');
-        this.profiles.set(uid, { id: uid, name: args.p_name, role: inv.role });
+        this.profiles.set(uid, { id: uid, name: args.p_name, pseudonym: args.p_pseudonym || args.p_name, role: inv.role });
         inv.used_by = uid;
         this.ledger.push({ from: 'mint', to: uid, amount: 100, reason: 'grant' });
         return { id: uid, name: args.p_name, role: inv.role };
@@ -104,6 +104,13 @@ class Fake {
         const code = 'NEW' + (this.invites.size + 10);
         this.invites.set(code, { code, role: 'member', used_by: null });
         return code;
+      }
+      case 'cafe_heartbeat': need(); return null;
+      case 'cafe_presence_list': {
+        need();
+        return { mode: 'names', count: this.profiles.size,
+          members: [...this.profiles.values()].map(p => ({ pseudonym: p.pseudonym, me: p.id === uid, chair: p.role === 'chair' })),
+          me_pseudonym: p.pseudonym };
       }
       case 'cafe_advance_days': need(); return null;
       case 'cafe_reset_all': need(); return null;
@@ -163,7 +170,7 @@ test('التسجيل: يفحص الدعوة، ينشئ الحساب، يستهل
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
   assert.equal(b.me(), null);
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'aaaaaa' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'aaaaaa' });
   assert.equal(b.me().name, 'أحمد');
   assert.equal(b.points(), 100);
   assert.equal(fake.invites.get('AAAAAA').used_by, b.userId);
@@ -176,9 +183,9 @@ test('التسجيل: يفحص الدعوة، ينشئ الحساب، يستهل
 test('الدعوة المستخدمة لا تُنشئ حسابًا جديدًا', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const first = mk(fake); await first.b.ready;
-  await first.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await first.b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   const second = mk(fake); await second.b.ready;
-  await assert.rejects(() => second.b.signUp({ name: 'سارة', email: 'sara@test.com', password: 'secret2', inviteCode: 'AAAAAA' }),
+  await assert.rejects(() => second.b.signUp({ name: 'سارة', pseudonym: 'سارة', email: 'sara@test.com', password: 'secret2', inviteCode: 'AAAAAA' }),
     e => e instanceof CafeError && e.code === 'INVITE_USED');
   assert.equal(fake.users.size, 1, 'لم يُنشأ حساب دخول ثانٍ');
 });
@@ -186,7 +193,7 @@ test('الدعوة المستخدمة لا تُنشئ حسابًا جديدًا'
 test('كلمة مرور خطأ ترجع رسالة عربية واضحة', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await b.signOut();
   await assert.rejects(() => b.signIn({ email: 'ahmed@test.com', password: 'خطأ' }),
     e => e.code === 'BAD_LOGIN' && /كلمة المرور/.test(e.message));
@@ -196,7 +203,7 @@ test('الجلسة تُحفظ وتُستعاد بعد إعادة تحميل ال
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const storage = mem();
   const one = mk(fake, storage); await one.b.ready;
-  await one.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await one.b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   const two = mk(fake, storage); await two.b.ready;
   assert.equal(two.b.me().name, 'أحمد');
   assert.equal(two.b.points(), 100);
@@ -206,8 +213,8 @@ test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، ق
   const fake = new Fake(); fake.addInvite('AAAAAA'); fake.addInvite('BBBBBB');
   const a = mk(fake); const b = mk(fake);
   await a.b.ready; await b.b.ready;
-  await a.b.signUp({ name: 'سائل', email: 'asker@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
-  await b.b.signUp({ name: 'مجيب', email: 'solver@test.com', password: 'secret2', inviteCode: 'BBBBBB' });
+  await a.b.signUp({ name: 'سائل', pseudonym: 'سائل', email: 'asker@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.b.signUp({ name: 'مجيب', pseudonym: 'مجيب', email: 'solver@test.com', password: 'secret2', inviteCode: 'BBBBBB' });
 
   await a.b.act('postRequest', { text: 'ما عاصمة أستراليا؟', price: 30 });
   assert.equal(a.b.points(), 70);
@@ -230,7 +237,7 @@ test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، ق
 test('أخطاء القاعدة تصل كـ CafeError بالرمز والرسالة العربية', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await assert.rejects(() => b.act('postRequest', { text: 'طلب غالي جدًا', price: 500 }),
     e => e instanceof CafeError && e.code === 'NO_POINTS' && /رصيدك/.test(e.message));
 });
@@ -238,7 +245,7 @@ test('أخطاء القاعدة تصل كـ CafeError بالرمز والرسا�
 test('توكن منتهي: تُجدَّد الجلسة ويُعاد النداء مرة واحدة', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b, client } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   fake.expired.add(client.session.access_token);
   const before = fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_view').length;
   await b.refresh();
@@ -252,7 +259,7 @@ test('الخروج يمسح الجلسة والمستخدم', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const storage = mem();
   const { b } = mk(fake, storage); await b.ready;
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await b.signOut();
   assert.equal(b.me(), null);
   assert.equal(b.points(), 0);
@@ -262,7 +269,7 @@ test('الخروج يمسح الجلسة والمستخدم', async () => {
 test('رئيس المجلس فقط ينشئ دعوة (القاعدة في الخادم تُبلَّغ كما هي)', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await assert.rejects(() => b.newInviteCode(), e => e.code === 'NOT_CHAIR');
 });
 
@@ -287,7 +294,7 @@ test('البريد الصالح والغير صالح', () => {
 test('استعادة كلمة المرور: تطلب اللينك بالبريد وترجع لعنوان الموقع', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
-  await b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await b.signOut();
   await b.requestPasswordReset('ahmed@test.com');
   const call = fake.calls.filter(c => c[0].startsWith('/auth/v1/recover')).pop();
@@ -301,7 +308,7 @@ test('فتح لينك الاستعادة يضع كلمة مرور جديدة و�
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const storage = mem();
   const one = mk(fake, storage); await one.b.ready;
-  await one.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await one.b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   const uid = one.b.userId;
   await one.b.signOut();
   // المستخدم فتح لينك الاستعادة: الجلسة وصلت في الهاش
@@ -322,7 +329,7 @@ test('التسجيل مع تأكيد البريد: يحتفظ بالاسم وا�
   fake.confirm = true;   // الخادم لا يرجع جلسة حتى يُأكَّد البريد
   const storage = mem();
   const one = mk(fake, storage); await one.b.ready;
-  const r = await one.b.signUp({ name: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  const r = await one.b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   assert.equal(r.pending, true);
   assert.equal(one.b.me(), null);
   assert.ok(storage.getItem('info_cafe_pending_v1'), 'الاسم والدعوة محفوظان');
@@ -335,6 +342,28 @@ test('التسجيل مع تأكيد البريد: يحتفظ بالاسم وا�
   assert.equal(two.points(), 100);
   assert.equal(fake.invites.get('AAAAAA').used_by, uid);
   assert.equal(storage.getItem('info_cafe_pending_v1'), null, 'مسحنا المعلّق بعد النجاح');
+});
+
+test('الاسم المستعار: يُحفظ في الملف ويظهر في قائمة الحضور، والاسم الحقيقي لا يظهر فيها', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA'); fake.addInvite('BBBBBB');
+  const a = mk(fake); const b = mk(fake);
+  await a.b.ready; await b.b.ready;
+  await a.b.signUp({ name: 'أحمد جمال', pseudonym: 'ابن النيل', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.b.signUp({ name: 'سارة علي', pseudonym: 'نجمة', email: 'sara@test.com', password: 'secret2', inviteCode: 'BBBBBB' });
+  assert.equal(fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_register').pop()[1].p_pseudonym, 'نجمة');
+  await a.b.refresh();
+  const pr = a.b.presence();
+  assert.equal(pr.count, 2);
+  assert.deepEqual(pr.members.map(m => m.pseudonym).sort(), ['ابن النيل', 'نجمة'].sort());
+  assert.ok(!JSON.stringify(pr).includes('أحمد جمال'), 'الاسم الحقيقي لا يظهر في الحضور');
+  assert.equal(a.b.me().pseudonym, 'ابن النيل', 'واجهة المستخدم تعرض الاسم المستعار');
+});
+
+test('اسم مستعار قصير أو ناقص يُرفض', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b } = mk(fake); await b.ready;
+  await assert.rejects(() => b.signUp({ name: 'أحمد', pseudonym: 'x', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' }),
+    e => e.code === 'BAD_ALIAS');
 });
 
 test('بدون إعدادات، تُستخدم النسخة المحلية', () => {
