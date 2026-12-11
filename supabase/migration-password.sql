@@ -20,7 +20,7 @@
 -- ---------- 1) العضو يغيّر كلمته بنفسه ----------
 create or replace function public.cafe_change_own_password(p_current text, p_new text)
 returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
   v_uid uuid := auth.uid();
   v_hash text;
@@ -30,19 +30,19 @@ begin
     perform public.cafe_fail('BAD_PASSWORD', 'كلمة المرور الجديدة 6 أحرف على الأقل.');
   end if;
   select u.encrypted_password into v_hash from auth.users u where u.id = v_uid;
-  if v_hash is null or v_hash <> extensions.crypt(coalesce(p_current, ''), v_hash) then
+  if v_hash is null or v_hash <> crypt(coalesce(p_current, ''), v_hash) then
     perform public.cafe_fail('WRONG_PASSWORD', 'كلمة المرور الحالية غلط.');
   end if;
-  if extensions.crypt(coalesce(p_new, ''), v_hash) = v_hash then
+  if crypt(coalesce(p_new, ''), v_hash) = v_hash then
     perform public.cafe_fail('SAME_PASSWORD', 'كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.');
   end if;
-  update auth.users set encrypted_password = extensions.crypt(p_new, extensions.gen_salt('bf')), updated_at = now() where id = v_uid;
+  update auth.users set encrypted_password = crypt(p_new, gen_salt('bf')), updated_at = now() where id = v_uid;
 end $$;
 
 -- ---------- 2) رئيس المجلس يعمل كلمة مرور جديدة لأي عضو ----------
 create or replace function public.cafe_reset_member_password(p_id uuid)
 returns jsonb
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
   v_uid uuid := auth.uid();
   v_p public.profiles;
@@ -61,7 +61,7 @@ begin
   end loop;
   v_pw := v_pw || (100 + floor(random() * 900))::text;   -- 13 حرف ورقم
 
-  update auth.users set encrypted_password = extensions.crypt(v_pw, extensions.gen_salt('bf')), updated_at = now() where id = p_id;
+  update auth.users set encrypted_password = crypt(v_pw, gen_salt('bf')), updated_at = now() where id = p_id;
 
   -- ترجع مرة واحدة بس؛ ما تتخزّنش في أي مكان كنص
   return jsonb_build_object('id', v_p.id,
@@ -73,7 +73,7 @@ end $$;
 -- ---------- 3) قائمة الأعضاء للوحة الإدارة ----------
 create or replace function public.cafe_members()
 returns jsonb
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v_uid uuid := auth.uid();
 begin
   if v_uid is null then perform public.cafe_fail('NO_SESSION', 'سجّل الدخول أولًا.'); end if;
