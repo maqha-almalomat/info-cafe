@@ -27,7 +27,10 @@ function label(text, w = 512, h = 128, bg = 'rgba(20,12,8,.0)', fg = '#f3d9a6', 
   return tex(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = `bold ${size}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText(text, w / 2, h / 2); });
 }
 
-export function createWorld(container) {
+export function createWorld(container, opts = {}) {
+  // الوضع الخفيف (قرار المرحلة 5): من غير مجسمات GLB ولا خريطة HDRI ولا ظلال،
+  // وبدقة أقل — للنت الضعيف والموبايلات القديمة. الأشكال البدائية بتفضل زي ما هي.
+  const LITE = !!opts.lite;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -44,7 +47,7 @@ export function createWorld(container) {
   // ----- الإضاءة المحيطة من خريطة HDRI (Poly Haven، CC0) -----
   // أهم خطوة في الواقعية: الانعكاسات والضوء المحيط بقت من صورة مكان حقيقي بدل لون مسطح.
   const pmrem = new THREE.PMREMGenerator(renderer);
-  new RGBELoader().load(ASSETS + 'env/warm_restaurant_night_1k.hdr', (t) => {
+  if (!LITE) new RGBELoader().load(ASSETS + 'env/warm_restaurant_night_1k.hdr', (t) => {
     t.mapping = THREE.EquirectangularReflectionMapping;
     scene.environment = pmrem.fromEquirectangular(t).texture;
     t.dispose();
@@ -154,7 +157,7 @@ export function createWorld(container) {
 
   // ===== تحميل المجسمات الحقيقية =====
   const gl = new GLTFLoader();
-  const load = name => new Promise(res => gl.load(ASSETS + 'models/' + name + '.glb', g => res(g.scene), undefined, e => { console.warn('مجسم ' + name + ': تعذّر التحميل', e); res(null); }));
+  const load = name => LITE ? new Promise(() => { /* الوضع الخفيف: مفيش تحميل مجسمات */ }) : new Promise(res => gl.load(ASSETS + 'models/' + name + '.glb', g => res(g.scene), undefined, e => { console.warn('مجسم ' + name + ': تعذّر التحميل', e); res(null); }));
 
   // وضع نسخة من مجسم: fit يحدد البُعد اللي بنظبط عليه الحجم
   function instance(src, o = {}) {
@@ -256,7 +259,7 @@ export function createWorld(container) {
   function teleport(id) { if (id === 'board') { player.x = -4.6; player.z = 0.2; player.yaw = Math.PI / 2; } else { player.x = 0; player.z = 0.2; player.yaw = 0; } player.pitch = 0; clamp(); }
 
   function setQuality(q) {
-    const c = Q[q] || Q.medium; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, c.pr)); renderer.shadowMap.enabled = c.shadow; key.castShadow = c.shadow;
+    const c = LITE ? Q.low : (Q[q] || Q.medium); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, c.pr)); renderer.shadowMap.enabled = c.shadow; key.castShadow = c.shadow;
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); resize();
   }
   function resize() { const W = container.clientWidth || innerWidth, H = container.clientHeight || innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.fov = W / H < 1 ? 94 : 72; camera.updateProjectionMatrix(); }
@@ -276,6 +279,6 @@ export function createWorld(container) {
     lamps.forEach((l, i) => { l.intensity = 5.5 + Math.sin(t * 2 + i) * 0.12; });
     renderer.render(scene, camera);
   }
-  setQuality('medium');
-  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer };
+  setQuality(LITE ? 'low' : 'medium');
+  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE };
 }

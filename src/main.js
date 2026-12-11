@@ -5,7 +5,14 @@ import { createUI } from './ui.js';
 const $ = id => document.getElementById(id);
 let storage = null; try { storage = window.localStorage; storage.getItem('x'); } catch { storage = null; }
 const backend = createBackend(storage);
-const world = createWorld($('stage'));
+// الوضع الخفيف: اختيار المستخدم، أو تلقائيًا لو الشبكة ضعيفة/موفّر بيانات
+const LITE_KEY = 'info_cafe_lite_v1';
+let lite = false; try { lite = localStorage.getItem(LITE_KEY) === '1'; } catch { /* التخزين غير متاح */ }
+try {
+  const conn = navigator.connection || {};
+  if (!lite && (conn.saveData || /^(slow-2g|2g|3g)$/.test(conn.effectiveType || ''))) lite = true;
+} catch { /* المتصفح مش بيدعم */ }
+const world = createWorld($('stage'), { lite });
 const keys = new Set(); const touch = { f: 0, s: 0 };
 let near = null;
 
@@ -37,6 +44,14 @@ $('goWaiter').addEventListener('click', () => { world.teleport('waiter'); });
 $('goBoard').addEventListener('click', () => { world.teleport('board'); });
 $('logout').addEventListener('click', () => { ui.close(); backend.signOut(); });
 $('qual').addEventListener('change', e => world.setQuality(e.target.value));
+const liteBtn = $('goLite');
+if (liteBtn) {
+  if (world.lite) liteBtn.textContent = '⚡ الوضع الخفيف شغّال';
+  liteBtn.addEventListener('click', () => {
+    try { localStorage.setItem(LITE_KEY, world.lite ? '0' : '1'); } catch { /* التخزين غير متاح */ }
+    location.reload();
+  });
+}
 $('myBtn').addEventListener('click', () => ui.open('mine'));
 $('goChats').addEventListener('click', () => ui.open('chats'));
 $('goRank').addEventListener('click', () => ui.open('rank'));
