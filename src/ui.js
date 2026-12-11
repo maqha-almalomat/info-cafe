@@ -720,7 +720,13 @@ export function createUI(backend, hooks) {
   });
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
-    toast, start() { if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); } },
+    toast, start() {
+      if (backend.me()) {
+        el.auth.hidden = true;
+        // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
+        if (!introSeen()) setTimeout(() => { if (el.sheet.hidden) { el.sheet.hidden = false; goTab('intro'); hooks.onOpen?.(); } }, 1200);
+      } else { authShown = true; renderAuth(); }
+    },
     open(t) { el.sheet.hidden = false; if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
