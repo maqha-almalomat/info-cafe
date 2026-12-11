@@ -52,9 +52,18 @@ try {
   // 3) صاحب الطلب يشوف المرفقات وبياخد لينك موقّع شغال
   const list = await a.client.rpc('cafe_request_media', { p_request_id: req.id });
   check('صاحب الطلب يشوف مرفقين', list.length === 2, list.map(m => m.kind).join(','));
-  const url = await a.client.signedUrl('request-media', list[0].path, 120);
-  const img = await fetch(url);
-  check('اللينك الموقّع بيرجّع الصورة', img.ok && (await img.arrayBuffer()).byteLength === JPEG.length, 'HTTP ' + img.status);
+  let signInfo = '';
+  try {
+    const url = await a.client.signedUrl('request-media', list[0].path, 120);
+    const img = await fetch(url);
+    const bytes = (await img.arrayBuffer()).byteLength;
+    signInfo = 'HTTP ' + img.status + ' bytes=' + bytes;
+    check('اللينك الموقّع بيرجّع الصورة', img.ok && bytes === JPEG.length, signInfo);
+  } catch (e) { signInfo = 'sign error: ' + (e.code || e.message); check('اللينك الموقّع بيرجّع الصورة', false, signInfo); }
+  // قراءة مباشرة بالتوكن (بديل اللينك الموقّع لو الإعدادات مش متاحة)
+  const tok = a.client.session.access_token;
+  const direct = await fetch(`${SUPABASE_URL}/storage/v1/object/request-media/${list[0].path}`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + tok } });
+  check('القراءة المباشرة بالتوكن شغالة', direct.ok, 'HTTP ' + direct.status + ' ' + (await direct.text()).slice(0, 80));
 
   // 4) عضو غير طرف لا يقرأ
   let e1 = null;

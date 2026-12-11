@@ -71,6 +71,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
        and (r.requester_id = auth.uid() or r.solver_id = auth.uid() or public.cafe_is_chair()));
 $$;
 revoke all on function public.cafe_can_see_request(uuid) from public, anon;
+-- صلاحية قراءة الجدول للمسجّلين: السياسة بتحدد الصفوف، والـgrant بيدي الحق الأساسي
+grant select on public.request_media to authenticated;
 grant execute on function public.cafe_can_see_request(uuid) to authenticated;
 
 -- صفوف المرفقات نفسها: أطراف الطلب بس
