@@ -115,3 +115,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .daily .txt { margin: 0 0 10px; font-size: 15px; line-height: 1.7; }
 .daily-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .daily-row .price { color: #ffcf8a; font-weight: 700; }
+
+/* صفحة التعريف */
+.intro { max-width: 620px; margin: 0 auto; }
+.ititle { margin: 0 0 6px; color: #ffcf8a; font-size: 22px; }
+.ilead { margin: 0 0 14px; font-size: 15px; line-height: 1.8; color: #e8d9c8; }
+.istep { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid rgba(255, 207, 138, .14); }
+.istep .iicon { font-size: 20px; line-height: 1.2; }
+.istep b { display: block; margin-bottom: 2px; }
+.istep p { margin: 0; font-size: 14px; line-height: 1.7; color: #cbb9a6; }
+.intro .btn { margin-top: 12px; width: 100%; }

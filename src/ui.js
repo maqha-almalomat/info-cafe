@@ -524,7 +524,7 @@ export function createUI(backend, hooks) {
       }, 'خد مهمة'));
   }
 
-  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', 'ℹ️ إزاي بيشتغل'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -551,13 +551,33 @@ export function createUI(backend, hooks) {
         ].filter(Boolean);
       },
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     // خلّي التبويب المختار ظاهر في شريط التبويبات (على الموبايل الشريط بيتزحلق)
     const sel = el.tabs.querySelector('.tab.sel');
     if (sel) el.tabs.scrollLeft = Math.max(0, sel.offsetLeft - 48);
   }
+  // ---------- صفحة التعريف (المرحلة 4): تخلي أول زائر يفهم المكان في 5 ثواني ----------
+  // ملاحظة: النص ده مسودة معروضة على أحمد للمراجعة، وأي تعديل منه بيتحط هنا وبس.
+  const INTRO_KEY = 'info_cafe_intro_seen_v1';
+  const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return true; } };
+  const markIntroSeen = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* التخزين غير متاح */ } };
+
+  function introTab() {
+    const step = (icon, title, body) => h('div', { class: 'istep' },
+      h('span', { class: 'iicon' }, icon),
+      h('div', {}, h('b', {}, title), h('p', {}, body)));
+    return h('div', { class: 'intro' },
+      h('h2', { class: 'ititle' }, 'مقهى المعلومات'),
+      h('p', { class: 'ilead' }, 'هنا اللي يعرف حاجة بيساعد اللي محتاجها. تسأل سؤال، تحجز عليه نقاط، وأول واحد يجيب الإجابة الصح ياخد النقاط.'),
+      step('❓', 'عندك سؤال؟', 'اكتبه في «طلب جديد» وحط عليه 5 أو 15 نقطة. النقاط بتتحجز من رصيدك لحد ما تقبل الإجابة.'),
+      step('✅', 'عندك معلومة؟', 'افتح «لوحة المهام»، خد مهمة، ابعت الإجابة. لما صاحب السؤال يقبلها النقاط تبقى لك كاملة.'),
+      step('🪪', 'مفيش أسماء حقيقية', 'كل واحد هنا باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين. إنت بتبدأ من صفر: خد مهمة صغيرة، خد 5 نقاط، وبعدها تقدر تطلب.'),
+      h('button', { class: 'btn', onclick: () => { markIntroSeen(); goTab('board'); } }, 'يلا نبدأ — خد مهمة صغيرة'),
+      h('button', { class: 'btn ghost', onclick: () => { markIntroSeen(); goTab('order'); } }, 'عندي سؤال أعرضه'));
+  }
+
   function orderTab() {
     const text = h('textarea', { rows: 5, placeholder: 'ما المعلومة التي تريد أن تعرفها؟ اشرح بوضوح ما تحتاجه.', oninput: e => draft.text = e.target.value }, draft.text);
     // سعرين بس (قرار أحمد): مهمة صغيرة 5، كبيرة 15
@@ -701,7 +721,7 @@ export function createUI(backend, hooks) {
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
     toast, start() { if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); } },
-    open(t) { el.sheet.hidden = false; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
+    open(t) { el.sheet.hidden = false; if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
