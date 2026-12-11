@@ -11,6 +11,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .authbox{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;display:grid;gap:10px}
 .authbox h1{margin:0;font-size:1.7rem;color:var(--gold)}.eyebrow{letter-spacing:.2em;font-size:.7rem;color:var(--mut)}.lead{margin:0;color:var(--mut);line-height:1.6}
 .authbox input,.form input,.form textarea,.abox textarea,.abox input{width:100%;background:#120b08;border:1px solid var(--line);border-radius:10px;padding:11px;color:var(--txt)}
+/* الحقول اللاتينية (البريد وكلمة المرور): الكتابة من الشمال، لكن النص الإرشادي العربي يقف على اليمين زي بقية الحقول */
+.authbox input[dir="ltr"],.form input[dir="ltr"]{text-align:left}
+.authbox input[dir="ltr"]::placeholder,.form input[dir="ltr"]::placeholder{text-align:right;direction:rtl}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.seg button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px;cursor:pointer}.seg .sel{background:var(--gold);color:#2a1608;font-weight:700}
 .hint{color:var(--mut);font-size:.82rem;margin:0;line-height:1.5}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}#hud[hidden]{display:none}#hud.dim{opacity:.25}
