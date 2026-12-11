@@ -7,7 +7,7 @@ export const CONFIG = {
   DECISION_DAYS: 3,          // مهلة قرار صاحب الطلب بعد التسليم، وبعدها يُقبل تلقائيًا
   REJECT_RESPONSE_DAYS: 3,   // مهلة مقدم الإجابة للاعتراض على الرفض
   DISPUTE_WINDOW_DAYS: 10,   // مهلة "الإجابة غلط" بعد القبول
-  MIN_PRICE: 1,
+  MIN_PRICE: 5,
   MAX_TEXT: 1500,
 };
 export const DAY = 86400000;

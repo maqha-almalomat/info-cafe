@@ -103,3 +103,4 @@ button,input,select,textarea{font:inherit;color:inherit}
 }
 .onb p { margin: 0; font-size: 14px; line-height: 1.6; color: #ffdcae; }
 .onb .btn { flex: 0 0 auto; }
+.prices { display: flex; gap: 8px; flex-wrap: wrap; }

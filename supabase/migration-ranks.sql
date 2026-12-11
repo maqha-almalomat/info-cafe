@@ -18,6 +18,8 @@
 -- ---------- 1) الأعضاء الجدد من صفر ----------
 alter table public.cafe_config alter column initial_points set default 0;
 update public.cafe_config set initial_points = 0 where initial_points = 100;
+-- أقل سعر بقى 5 (مهمة صغيرة) — الكبيرة 15 من الواجهة
+update public.cafe_config set min_price = 5 where min_price < 5;
 
 
 -- ---------- 1ب) التسجيل: ما يعملش منح بقيمة صفر ----------

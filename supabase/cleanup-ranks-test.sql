@@ -1,0 +1,21 @@
+-- حذف حسابات اختبار الرتب (رتب رئيس / رتب عضو) ودعوة RANKTEST7.
+-- لا يمسّ حساب أحمد الحقيقي (احمد / المدير) ولا دعوة FOUNDER. آمن للتكرار.
+delete from public.ledger
+ where from_account in (select id::text from public.profiles where name like 'رتب %')
+    or to_account in (select id::text from public.profiles where name like 'رتب %');
+delete from public.request_media
+ where request_id in (select id from public.requests where requester_id in (select id from public.profiles where name like 'رتب %'));
+delete from public.requests where requester_id in (select id from public.profiles where name like 'رتب %')
+    or solver_id in (select id from public.profiles where name like 'رتب %');
+update public.invites set used_by = null where used_by in (select id from public.profiles where name like 'رتب %');
+delete from public.invites where code <> 'FOUNDER'
+   and (created_by in (select id from public.profiles where name like 'رتب %')
+        or used_by in (select id from public.profiles where name like 'رتب %'));
+delete from public.profiles where name like 'رتب %';
+delete from auth.users where id not in (select id from public.profiles);
+delete from public.invites where code = 'RANKTEST7';
+
+select (select count(*) from public.profiles) as profiles,
+       (select count(*) from auth.users) as auth_users,
+       (select count(*) from public.requests) as requests,
+       (select count(*) from public.invites where used_by is null) as free_invites;

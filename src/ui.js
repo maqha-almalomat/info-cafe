@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 
 export function createUI(backend, hooks) {
   const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
-  let tab = 'order', draft = { text: '', price: '10' };
+  let tab = 'order', draft = { text: '', price: PRICES[0].value };
   let chat = null, chatTimer = null;   // الدردشة المفتوحة الآن (طلب واحد)
   let pendingMedia = { images: [], voice: null };   // مرفقات الطلب الجديد قبل النشر
   let recorder = null;                              // مسجّل الصوت الشغال دلوقتي
@@ -537,7 +537,11 @@ export function createUI(backend, hooks) {
   }
   function orderTab() {
     const text = h('textarea', { rows: 5, placeholder: 'ما المعلومة التي تريد أن تعرفها؟ اشرح بوضوح ما تحتاجه.', oninput: e => draft.text = e.target.value }, draft.text);
-    const price = h('input', { type: 'number', min: CONFIG.MIN_PRICE, step: 1, inputmode: 'numeric', value: draft.price, oninput: e => draft.price = e.target.value });
+    // سعرين بس (قرار أحمد): مهمة صغيرة 5، كبيرة 15
+    const priceRow = h('div', { class: 'prices' }, ...PRICES.map(p => h('button', {
+      class: 'btn small' + (Number(draft.price) === p.value ? '' : ' ghost'),
+      onclick: () => { draft.price = p.value; render(); },
+    }, p.label)));
 
     // المرفقات: صور مضغوطة في المتصفح + تسجيل صوتي واحد
     const picker = h('input', {
@@ -564,7 +568,7 @@ export function createUI(backend, hooks) {
       pendingMedia.voice ? h('span', { class: 'chip' }, `فويس • ${Math.round((pendingMedia.voice.durationMs || 0) / 1000)} ثانية`) : null,
     ].filter(Boolean);
 
-    return h('div', { class: 'form' }, h('label', {}, 'طلبك للنادل'), text, h('label', {}, `السعر بالنقاط (رصيدك ${backend.points()})`), price,
+    return h('div', { class: 'form' }, h('label', {}, 'طلبك للنادل'), text, h('label', {}, `السعر بالنقاط (رصيدك ${backend.points()})`), priceRow,
       note(`تُحجز النقاط فور النشر، وتُصرف لمقدم الإجابة بعد قبولك وانتهاء مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام، بعد خصم ${CONFIG.SITE_CUT_PERCENT}% للموقع (نسبة مؤقتة).`),
       h('label', {}, 'لو المعلومة صورة أو تسجيل، ارفقها هنا (اختياري)'),
       h('div', { class: 'rulerow' }, imgBtn, recBtn, picker),
@@ -578,7 +582,7 @@ export function createUI(backend, hooks) {
             await backend.attachMedia(id, pendingMedia.images, pendingMedia.voice);
           }
         }, 'سجّل النادل طلبك على اللوحة');
-        if (ok) { draft = { text: '', price: '10' }; pendingMedia = { images: [], voice: null }; tab = 'mine'; }
+        if (ok) { draft = { text: '', price: PRICES[0].value }; pendingMedia = { images: [], voice: null }; tab = 'mine'; }
         render();
       } }, 'ارسل الطلب'));
   }
