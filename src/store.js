@@ -241,7 +241,7 @@ export class SupabaseBackend {
     this.pending = this._loadPending();
     this.listeners = new Set();
     this.userId = null;
-    this._me = null; this._points = 0; this._view = { ...EMPTY_VIEW }; this._members = 0;
+    this._me = null; this._points = 0; this._view = { ...EMPTY_VIEW }; this._members = 0; this._alias = null;
     this._presence = null;
     this._chat = { unread: 0, threads: [] };
     this._lb = [];
@@ -283,7 +283,11 @@ export class SupabaseBackend {
     try { await this.client.rpc('cafe_heartbeat'); } catch { /* الحضور ليس حرجًا */ }
     const p = await this.client.rpc('cafe_presence_list');
     this._presence = p || null;
-    if (this._me && p && p.me_pseudonym) this._me.pseudonym = p.me_pseudonym;
+    // بنحفظ الاسم المستعار على الظاهر كمان: refresh بيعمل _me جديد، ولازم الاسم المستعار يفضل موجود
+    if (p && p.me_pseudonym) {
+      this._alias = p.me_pseudonym;
+      if (this._me) this._me.pseudonym = p.me_pseudonym;
+    }
     try { this._chat = (await this.client.rpc('cafe_chat_summary')) || { unread: 0, threads: [] }; } catch { /* الدردشة ليست حرجة */ }
   }
 
@@ -354,7 +358,7 @@ export class SupabaseBackend {
       this._chat = { unread: 0, threads: [] };
       return;
     }
-    this._me = { id: v.me.id, name: v.me.name, role: v.me.role, createdAt: v.me.createdAt, stats: v.me.stats || {} };
+    this._me = { id: v.me.id, name: v.me.name, pseudonym: v.me.pseudonym || this._alias || undefined, role: v.me.role, createdAt: v.me.createdAt, stats: v.me.stats || {} };
     this.userId = v.me.id;
     this._points = v.points ?? 0;
     this._members = v.memberCount ?? 0;
