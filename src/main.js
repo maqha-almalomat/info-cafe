@@ -98,7 +98,7 @@ updateHud(); requestAnimationFrame(loop);
 // PWA: تسجيل الـservice worker عشان الموقع يتثبت كتطبيق ويفتح لو النت فصل
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => {
-    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { scope: '../' })
+    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url))
       .catch(() => { /* مش حرج: الموقع بيفضل شغال عادي */ });
   });
 }
