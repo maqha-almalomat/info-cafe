@@ -492,6 +492,30 @@ export function createUI(backend, hooks) {
   }
 
   // ---------- التبويبات ----------
+  // اللي العضو كسبه فعلاً (مش رصيده الحالي) — الأساس للرتبة ولخط البداية
+  const earnedOf = () => {
+    const st = backend.stats;
+    if (st && typeof st.earned === 'number') return st.earned;
+    if (typeof backend.earned === 'function') return backend.earned();
+    const v = backend.view();
+    return (v && typeof v.earned === 'number') ? v.earned : 0;
+  };
+
+  // سطر البداية للعضو الجديد (قرار أحمد): من صفر، أول مهمة هي البوابة
+  function onboarding() {
+    if (earnedOf() > 0) return null;
+    const open = backend.view().board.length;
+    return h('div', { class: 'onb' },
+      h('p', {}, 'خد مهمة صغيرة، خد 5 نقاط، وبعدها تقدر تطلب.'),
+      h('button', {
+        class: 'btn small', onclick: () => {
+          if (tab !== 'board') { goTab('board'); return; }
+          if (!open) toast('مفيش مهام مفتوحة دلوقتي، استنى شوية');
+          el.body.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 'خد مهمة'));
+  }
+
   const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
@@ -505,7 +529,8 @@ export function createUI(backend, hooks) {
     const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
       mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
       wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
-    el.body.replaceChildren(...[body].flat());
+    const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
+    el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     // خلّي التبويب المختار ظاهر في شريط التبويبات (على الموبايل الشريط بيتزحلق)
     const sel = el.tabs.querySelector('.tab.sel');
     if (sel) el.tabs.scrollLeft = Math.max(0, sel.offsetLeft - 48);

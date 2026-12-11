@@ -60,7 +60,7 @@ class Fake {
         if ([...this.profiles.values()].some(x => x.name.toLowerCase() === String(args.p_name).toLowerCase())) throw pgFail('NAME_TAKEN', 'الاسم مستخدم.');
         this.profiles.set(uid, { id: uid, name: args.p_name, pseudonym: args.p_pseudonym || args.p_name, role: inv.role });
         inv.used_by = uid;
-        this.ledger.push({ from: 'mint', to: uid, amount: 100, reason: 'grant' });
+        // الأعضاء الجدد من صفر (قرار أحمد)
         return { id: uid, name: args.p_name, role: inv.role };
       }
       case 'cafe_view': {
@@ -166,13 +166,13 @@ function mk(fake, storage = mem()) {
   return { b, client, storage };
 }
 
-test('التسجيل: يفحص الدعوة، ينشئ الحساب، يستهلك الدعوة، ويعطي النقاط الابتدائية', async () => {
+test('التسجيل: يفحص الدعوة، ينشئ الحساب، يستهلك الدعوة، ويبدأ من صفر', async () => {
   const fake = new Fake(); fake.addInvite('AAAAAA');
   const { b } = mk(fake); await b.ready;
   assert.equal(b.me(), null);
   await b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'aaaaaa' });
   assert.equal(b.me().name, 'أحمد');
-  assert.equal(b.points(), 100);
+  assert.equal(b.points(), 0);
   assert.equal(fake.invites.get('AAAAAA').used_by, b.userId);
   const order = fake.calls.map(c => c[0]);
   const at = p => order.findIndex(x => x.startsWith(p));
@@ -206,7 +206,7 @@ test('الجلسة تُحفظ وتُستعاد بعد إعادة تحميل ال
   await one.b.signUp({ name: 'أحمد', pseudonym: 'أحمد', email: 'ahmed@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   const two = mk(fake, storage); await two.b.ready;
   assert.equal(two.b.me().name, 'أحمد');
-  assert.equal(two.b.points(), 100);
+  assert.equal(two.b.points(), 0);
 });
 
 test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، قبول — والحالة تتغير في الخادم', async () => {
@@ -216,6 +216,8 @@ test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، ق
   await a.b.signUp({ name: 'سائل', pseudonym: 'سائل', email: 'asker@test.com', password: 'secret1', inviteCode: 'AAAAAA' });
   await b.b.signUp({ name: 'مجيب', pseudonym: 'مجيب', email: 'solver@test.com', password: 'secret2', inviteCode: 'BBBBBB' });
 
+  // الأعضاء الجدد بيبدأوا من صفر، فبنحط للسائل رصيد في الدفتر عشان يطلب
+  fake.ledger.push({ from: 'mint', to: a.b.userId, amount: 100, reason: 'grant' });
   await a.b.act('postRequest', { text: 'ما عاصمة أستراليا؟', price: 30 });
   assert.equal(a.b.points(), 70);
   const call = fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_post_request').pop();
@@ -339,7 +341,7 @@ test('التسجيل مع تأكيد البريد: يحتفظ بالاسم وا�
     storage, autoPoll: false, href: 'https://x.github.io/info-cafe/#access_token=' + token + '&refresh_token=ref.' + uid + '.8&type=signup' });
   await two.ready;
   assert.equal(two.me().name, 'أحمد');
-  assert.equal(two.points(), 100);
+  assert.equal(two.points(), 0);
   assert.equal(fake.invites.get('AAAAAA').used_by, uid);
   assert.equal(storage.getItem('info_cafe_pending_v1'), null, 'مسحنا المعلّق بعد النجاح');
 });

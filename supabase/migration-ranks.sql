@@ -19,6 +19,61 @@
 alter table public.cafe_config alter column initial_points set default 0;
 update public.cafe_config set initial_points = 0 where initial_points = 100;
 
+
+-- ---------- 1ب) التسجيل: ما يعملش منح بقيمة صفر ----------
+create or replace function public.cafe_register(p_name text, p_invite text, p_pseudonym text default null)
+returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := btrim(coalesce(p_name, ''));
+  v_alias text := btrim(coalesce(p_pseudonym, ''));
+  v_inv public.invites;
+  v_cfg public.cafe_config;
+  v_at timestamptz := public.cafe_now();
+  v_p public.profiles;
+begin
+  if v_uid is null then perform public.cafe_fail('NO_SESSION', 'سجّل الدخول أولًا.'); end if;
+
+  select * into v_p from public.profiles where id = v_uid;
+  if found then
+    return jsonb_build_object('id', v_p.id, 'name', v_p.name,
+                              'pseudonym', coalesce(v_p.pseudonym, v_p.name), 'role', v_p.role);
+  end if;
+
+  select * into v_cfg from public.cafe_config;
+
+  if char_length(v_name) < 2 or char_length(v_name) > 30 then
+    perform public.cafe_fail('BAD_NAME', 'الاسم من 2 إلى 30 حرفًا.');
+  end if;
+  if v_alias = '' then v_alias := v_name; end if;
+  if char_length(v_alias) < 2 or char_length(v_alias) > 20 then
+    perform public.cafe_fail('BAD_ALIAS', 'الاسم المستعار من 2 إلى 20 حرفًا.');
+  end if;
+  if exists (select 1 from public.profiles p where lower(coalesce(p.pseudonym, p.name)) = lower(v_alias)) then
+    perform public.cafe_fail('ALIAS_TAKEN', 'الاسم المستعار مستخدم، جرّب غيره.');
+  end if;
+  if exists (select 1 from public.profiles p where lower(p.name) = lower(v_name)) then
+    perform public.cafe_fail('NAME_TAKEN', 'الاسم مستخدم.');
+  end if;
+
+  select * into v_inv from public.invites
+   where code = upper(btrim(coalesce(p_invite, ''))) for update;
+  if not found then perform public.cafe_fail('BAD_INVITE', 'رابط الدعوة غير صالح.'); end if;
+  if v_inv.used_by is not null then perform public.cafe_fail('INVITE_USED', 'رابط الدعوة استُخدم من قبل.'); end if;
+
+  insert into public.profiles (id, name, pseudonym, role, created_at)
+  values (v_uid, v_name, v_alias, v_inv.role, v_at) returning * into v_p;
+
+  update public.invites set used_by = v_uid where code = v_inv.code;
+  -- الأعضاء الجدد من صفر: ما نعملش حركة بقيمة صفر (الدفتر بيرفض المقدار الصفري)
+  if coalesce(v_cfg.initial_points, 0) > 0 then
+    perform public.cafe_transfer('mint', v_uid::text, v_cfg.initial_points, 'grant', null, v_at);
+  end if;
+
+  return jsonb_build_object('id', v_p.id, 'name', v_p.name,
+                            'pseudonym', v_p.pseudonym, 'role', v_p.role);
+end $$;
 -- ---------- 2) اللي كسبه العضو فعلاً ----------
 create or replace function public.cafe_points_earned(p_id uuid) returns int
 language sql stable security definer set search_path = public, pg_temp as $$

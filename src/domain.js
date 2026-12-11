@@ -117,7 +117,7 @@ export function balance(s, account) {
   for (const e of s.ledger) { if (e.to === account) b += e.amount; if (e.from === account) b -= e.amount; }
   return b;
 }
-function transfer(s, from, to, amount, reason, requestId, now) {
+export function transfer(s, from, to, amount, reason, requestId, now) {
   if (!Number.isInteger(amount) || amount <= 0) fail('BAD_AMOUNT', 'مقدار النقاط غير صالح.');
   if (from !== 'mint' && balance(s, from) < amount) fail('NO_POINTS', 'رصيد النقاط غير كافٍ.');
   s.ledger.push({ id: nextId(s, 't'), from, to, amount, reason, requestId: requestId || null, at: now });
@@ -146,7 +146,8 @@ export function registerUser(s, { name, inviteCode }, now) {
   if (inv.usedBy) fail('INVITE_USED', 'رابط الدعوة استُخدم من قبل.');
   const u = { id: nextId(s, 'u'), name: n, role: inv.role, createdAt: now, stats: { solved: 0, rejectionsMade: 0, acceptsMade: 0 } };
   s.users[u.id] = u; inv.usedBy = u.id;
-  transfer(s, 'mint', u.id, CONFIG.INITIAL_POINTS, 'grant', null, now);
+  // الأعضاء الجدد من صفر (قرار أحمد): مفيش حركة بقيمة صفر في الدفتر
+  if (CONFIG.INITIAL_POINTS > 0) transfer(s, 'mint', u.id, CONFIG.INITIAL_POINTS, 'grant', null, now);
   return u;
 }
 

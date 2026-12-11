@@ -9,9 +9,13 @@ function world() {
   D.createInvite(s, chair.id, { code: 'AAAAAA' }, T0); D.createInvite(s, chair.id, { code: 'BBBBBB' }, T0);
   const a = D.registerUser(s, { name: 'سائل', inviteCode: 'AAAAAA' }, T0);
   const b = D.registerUser(s, { name: 'مجيب', inviteCode: 'BBBBBB' }, T0);
+  // الأعضاء الجدد بيبدأوا من صفر (قرار أحمد)، فالتجربة هنا بتمنحهم نقاط كأنهم حلّوا مهام
+  grant(s, a.id, 100); grant(s, b.id, 100);
   return { s, chair, a, b };
 }
 const conserved = s => assert.equal(D.holdingsTotal(s), D.mintedTotal(s));
+// منح نقاط تجريبي (زي مستحقات مهام سابقة)
+const grant = (s, uid, n) => s.ledger.push({ id: 'g' + (++s.seq), from: 'mint', to: uid, amount: n, reason: 'grant', requestId: null, at: T0 });
 const code = fn => { try { fn(); } catch (e) { return e.code; } return null; };
 
 test('الدعوة تُستخدم مرة واحدة والأول رئيس مجلس', () => {

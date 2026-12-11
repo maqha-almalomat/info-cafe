@@ -94,3 +94,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .mediabox { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .mediabox img.thumb { max-width: 120px; max-height: 120px; border-radius: 10px; border: 1px solid rgba(255, 210, 140, .25); display: block; }
 .mediabox audio { width: 100%; max-width: 260px; }
+
+/* سطر البداية للعضو الجديد */
+.onb {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(255, 207, 138, .08); border: 1px solid rgba(255, 207, 138, .28);
+}
+.onb p { margin: 0; font-size: 14px; line-height: 1.6; color: #ffdcae; }
+.onb .btn { flex: 0 0 auto; }
