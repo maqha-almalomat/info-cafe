@@ -3,9 +3,17 @@
 -- لا يمسّ حساب أحمد الحقيقي (احمد / المدير) ولا دعوة FOUNDER.
 -- نفّذها من SQL Editor بعد الاختبار. آمنة للتكرار.
 
+-- الدعوات التي أنشأها أو استخدمها حساب تجريبي تُحذف (ما عدا FOUNDER)، وإلا منع المفتاح الأجنبي حذف الملف
 update public.invites set used_by = null
  where used_by in (select id from public.profiles
                     where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب'));
+
+delete from public.invites
+ where code <> 'FOUNDER'
+   and (created_by in (select id from public.profiles
+                        where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب'))
+        or used_by in (select id from public.profiles
+                        where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب')));
 
 delete from public.requests
  where requester_id in (select id from public.profiles
@@ -33,7 +41,6 @@ delete from public.request_events
 delete from public.meetings
  where request_id not in (select id from public.requests);
 
-delete from public.invites where code = 'CHAIRTEST1';
 delete from public.profiles
  where name in ('دردشة رئيس','دردشة صاحب الطلب','دردشة المجيب','دردشة غريب');
 delete from auth.users where id not in (select id from public.profiles);
