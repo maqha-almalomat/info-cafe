@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>preview</title>
+<style>html,body{margin:0;height:100%;background:#120b08;overflow:hidden}#stage{position:fixed;inset:0}</style>
+</head>
+<body>
+<div id="stage"></div><div id="statsbox" style="position:fixed;top:0;right:0;z-index:9;background:#000a;color:#0f0;font:14px monospace;padding:4px"></div><pre id="err" style="position:fixed;top:0;left:0;color:#f88;z-index:9;font:12px monospace;white-space:pre-wrap;max-width:100%"></pre>
+<script>
+window.addEventListener('error', e => { document.getElementById('err').textContent += 'ERR ' + (e.message||'') + ' @ ' + (e.filename||'') + ':' + (e.lineno||'') + '\n'; });
+window.addEventListener('unhandledrejection', e => { document.getElementById('err').textContent += 'REJ ' + (e.reason && (e.reason.stack||e.reason.message||e.reason)) + '\n'; });
+</script>
+<script type="module">
+import { createWorld } from '../src/world.js';
+const q = new URLSearchParams(location.search);
+const world = createWorld(document.getElementById('stage'));
+world.player.x = +(q.get('x') || 0);
+world.player.z = +(q.get('z') || 4);
+world.player.yaw = +(q.get('yaw') || 0);
+world.player.pitch = +(q.get('pitch') || 0);
+world.resize();
+world.setQuality(q.get('q') || 'high');
+let last = performance.now();
+let frames = 0, t0 = performance.now();
+window.__stats = null;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  world.frame(dt);
+  frames++;
+  const el = now - t0;
+  if (el > 1500) { window.__stats = { fps: Math.round(frames / (el / 1000)), calls: world.renderer.info.render.calls, tris: world.renderer.info.render.triangles }; document.getElementById('statsbox').textContent = 'fps ' + window.__stats.fps + ' | calls ' + window.__stats.calls + ' | tris ' + window.__stats.tris; frames = 0; t0 = now; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

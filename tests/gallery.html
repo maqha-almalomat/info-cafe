@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>model gallery</title>
+<style>html,body{margin:0;height:100%;background:#111}canvas{display:block}</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from '../vendor/three.module.min.js';
+import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
+import { RGBELoader } from '../vendor/addons/loaders/RGBELoader.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15100c);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 100);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+new RGBELoader().load('../vendor/env/warm_restaurant_night_1k.hdr', (t) => {
+  scene.environment = pmrem.fromEquirectangular(t).texture;
+});
+const key = new THREE.DirectionalLight(0xffe2c0, 2.2); key.position.set(3, 6, 6); key.castShadow = true; scene.add(key);
+scene.add(new THREE.HemisphereLight(0xffe2c0, 0x33221a, 0.4));
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 20), new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(60, 60, 0x554433, 0x332218); grid.position.y = 0.002; scene.add(grid);
+
+const loader = new GLTFLoader();
+const names = ['waiter', 'table', 'chair', 'shelf', 'chandelier', 'sofa', 'plant'];
+let i = 0;
+for (const n of names) {
+  loader.load(`../vendor/models/${n}.glb`, (g) => {
+    const o = g.scene;
+    const box = new THREE.Box3().setFromObject(o);
+    const s = box.getSize(new THREE.Vector3());
+    const k = 1.6 / Math.max(s.x, s.y, s.z);
+    o.scale.setScalar(k);
+    o.updateMatrixWorld(true);
+    const b2 = new THREE.Box3().setFromObject(o);
+    const c = b2.getCenter(new THREE.Vector3());
+    o.position.set(-6 + i * 2, -b2.min.y, -c.z);
+    o.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+    scene.add(o);
+    const lab = document.createElement('div');
+    i++;
+    draw();
+  });
+}
+
+function draw() {
+  camera.position.set(0, 1.6, 9.5);
+  camera.lookAt(0, 0.9, 0);
+  renderer.render(scene, camera);
+}
+draw();
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); draw(); });
+window.__ready = () => true;
+</script>
+</body>
+</html>
