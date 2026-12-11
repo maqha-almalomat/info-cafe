@@ -224,10 +224,18 @@ export function createUI(backend, hooks) {
     return out;
   }
 
-  backend.subscribe(() => { if (!backend.me()) { el.auth.hidden = false; el.sheet.hidden = true; renderAuth(); } else el.auth.hidden = true; render(); hooks.onChange?.(); });
+  // لا نعيد بناء شاشة الدخول مع كل تحديث من الخادم: إعادة البناء أثناء الكتابة تمسح ما كتبه المستخدم
+  let authShown = false;
+  backend.subscribe(() => {
+    if (!backend.me()) {
+      el.auth.hidden = false; el.sheet.hidden = true;
+      if (!authShown) { authShown = true; renderAuth(); }
+    } else { el.auth.hidden = true; authShown = false; render(); }
+    hooks.onChange?.();
+  });
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
-    toast, start() { backend.me() ? el.auth.hidden = true : renderAuth(); },
+    toast, start() { if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); } },
     open(t) { if (t) tab = t; el.sheet.hidden = false; render(); hooks.onOpen?.(); }, close() { el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
