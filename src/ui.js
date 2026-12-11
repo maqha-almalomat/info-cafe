@@ -1,0 +1,158 @@
+// الواجهة: شاشة الدخول + لوحة الطاولة (طلب، لوحة المهام، طلباتي، مهامي، رصيدي، الإدارة).
+import { CONFIG, DAY, STATUS_LABELS, CafeError } from './domain.js';
+
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+};
+const fmt = t => new Date(t).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' });
+const $ = id => document.getElementById(id);
+
+export function createUI(backend, hooks) {
+  const el = { auth: $('auth'), sheet: $('sheet'), tabs: $('sheetTabs'), body: $('sheetBody'), toast: $('toast'), who: $('sheetWho') };
+  let tab = 'order', authMode = 'signin', draft = { text: '', price: '10' };
+
+  function toast(msg, bad = false) { el.toast.textContent = msg; el.toast.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => el.toast.className = 'toast', 3200); }
+  // يشغّل عملية ويعرض نتيجتها. تقبل المتزامن (النسخة المحلية) وغير المتزامن (الخادم).
+  const run = (fn, okMsg) => {
+    const fail = e => { toast(e instanceof CafeError ? e.message : 'حدث خطأ غير متوقع: ' + e.message, true); console.error(e); return false; };
+    try {
+      const r = fn();
+      if (r && typeof r.then === 'function') return r.then(x => { if (okMsg) toast(okMsg); return x == null ? true : x; }, fail);
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) { return fail(e); }
+  };
+
+  // ---------- الدخول ----------
+  function renderAuth() {
+    const invite = new URLSearchParams(location.search).get('invite') || '';
+    const name = h('input', { placeholder: 'الاسم', autocomplete: 'username' }), pw = h('input', { type: 'password', placeholder: 'كلمة المرور (6 أحرف على الأقل)', autocomplete: 'current-password' });
+    const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
+    const go = h('button', { class: 'btn', onclick: async () => {
+      try { authMode === 'signin' ? await backend.signIn({ name: name.value, password: pw.value }) : await backend.signUp({ name: name.value, password: pw.value, inviteCode: code.value }); }
+      catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر: ' + e.message, true); }
+    } }, authMode === 'signin' ? 'دخول' : 'إنشاء حساب');
+    const first = !Object.keys(backend.state.users).length;
+    el.auth.replaceChildren(h('div', { class: 'authbox' },
+      h('div', { class: 'eyebrow' }, 'INFORMATION CAFÉ'), h('h1', {}, 'مقهى المعلومات'),
+      h('p', { class: 'lead' }, 'الدخول بدعوة خاصة فقط. اطلب معلومة من النادل، أو خذ مهمة من اللوحة.'),
+      h('div', { class: 'seg' },
+        h('button', { class: authMode === 'signin' ? 'sel' : '', onclick: () => { authMode = 'signin'; renderAuth(); } }, 'لدي حساب'),
+        h('button', { class: authMode === 'signup' ? 'sel' : '', onclick: () => { authMode = 'signup'; renderAuth(); } }, 'لدي دعوة')),
+      name, pw, authMode === 'signup' ? code : null, go,
+      first && authMode === 'signup' ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
+      h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.')));
+  }
+
+  // ---------- مكوّنات ----------
+  function actionBox(placeholder, label, fn, cls = 'btn small') {
+    const ta = h('textarea', { rows: 2, placeholder });
+    return h('div', { class: 'abox' }, ta, h('button', { class: cls, onclick: () => fn(ta.value) }, label));
+  }
+  function card(r, ...extra) {
+    return h('div', { class: 'card' },
+      h('div', { class: 'cardhead' }, h('span', { class: 'price' }, `${r.price} نقطة`), h('span', { class: 'st st-' + r.status }, STATUS_LABELS[r.status] || r.status)),
+      h('p', { class: 'txt' }, r.text), h('div', { class: 'meta' }, fmt(r.createdAt)), ...extra);
+  }
+  const act = (name, args, ok) => run(() => { backend.act(name, args); }, ok);
+  const note = t => h('p', { class: 'note' }, t);
+
+  function mineCard(r) {
+    const x = [];
+    if (r.answer && ['delivered', 'accepted', 'disputed', 'final', 'resolved', 'rejected'].includes(r.status)) x.push(h('div', { class: 'answer' }, h('b', {}, 'الإجابة: '), r.answer));
+    if (r.status === 'open') x.push(h('button', { class: 'btn small ghost', onclick: () => act('cancelRequest', { id: r.id }, 'أُلغي الطلب ورجعت نقاطك') }, 'إلغاء الطلب'));
+    if (r.status === 'claimed') x.push(note('عضو يبحث عن إجابتك الآن.'));
+    if (r.status === 'delivered') {
+      x.push(note(`قرّر خلال ${CONFIG.DECISION_DAYS} أيام من ${fmt(r.deliveredAt)}، وإلا تُقبل تلقائيًا.`),
+        h('button', { class: 'btn small', onclick: () => act('acceptAnswer', { id: r.id }, 'قبلت الإجابة') }, 'قبول الإجابة'),
+        actionBox('سبب الرفض (إلزامي)', 'رفض', t => act('rejectAnswer', { id: r.id, reason: t }, 'رُفضت الإجابة'), 'btn small danger'));
+    }
+    if (r.status === 'accepted') {
+      const end = r.acceptedAt + CONFIG.DISPUTE_WINDOW_DAYS * DAY;
+      x.push(note(`النقاط محجوزة حتى ${fmt(end)}. لو الإجابة غلط، أبلغ قبل هذا الموعد.`), actionBox('لماذا الإجابة غلط؟', 'إبلاغ: الإجابة غلط', t => act('reportWrong', { id: r.id, reason: t }, 'فُتح نزاع'), 'btn small danger'));
+    }
+    if (r.status === 'rejected') x.push(note('رفضت الإجابة. لمقدمها مهلة للاعتراض، وبعدها يُعاد فتح الطلب.'));
+    if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
+    if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
+    if (r.status === 'final') x.push(note('نهائي. انتقلت النقاط لمقدم الإجابة بعد خصم نسبة الموقع.'));
+    return card(r, ...x);
+  }
+  const rulingText = g => g.outcome === 'solver' ? `حُكم لمقدم الإجابة: حصل على ${g.net} نقطة وخُصم ${g.fee} للموقع.` : g.outcome === 'requester' ? 'حُكم لصاحب الطلب: رجعت له كل النقاط.' : `قرار بالتقسيم: لمقدم الإجابة ${g.net} (خُصم ${g.fee} للموقع)، ولصاحب الطلب ${g.back}.`;
+  const meetingLine = r => r.meeting ? note(`موعد الاجتماع: ${fmt(r.meeting.at)} — يحضره صاحب الطلب ومقدم الإجابة ورئيس المجلس.`) : note('بانتظار تحديد موعد الاجتماع.');
+  function taskCard(r) {
+    const x = [];
+    if (r.status === 'claimed') x.push(actionBox('اكتب الإجابة هنا', 'تسليم الإجابة عبر النادل', t => act('deliverAnswer', { id: r.id, text: t }, 'سُلّمت الإجابة'), 'btn small'),
+      h('button', { class: 'btn small ghost', onclick: () => act('releaseClaim', { id: r.id }, 'تخلّيت عن الطلب') }, 'التخلي عن الطلب'));
+    if (r.status === 'delivered') x.push(h('div', { class: 'answer' }, h('b', {}, 'إجابتك: '), r.answer), note('بانتظار قرار صاحب الطلب.'));
+    if (r.status === 'accepted') x.push(h('div', { class: 'answer' }, r.answer), note(`قُبلت. تُصرف النقاط بعد ${fmt(r.acceptedAt + CONFIG.DISPUTE_WINDOW_DAYS * DAY)} ما لم يُبلَّغ بخطأ.`));
+    if (r.status === 'rejected') x.push(h('div', { class: 'answer' }, h('b', {}, 'سبب الرفض: '), r.rejectReason),
+      h('button', { class: 'btn small ghost', onclick: () => act('acceptRejection', { id: r.id }, 'أُعيد فتح الطلب') }, 'أقبل الرفض'),
+      actionBox('لماذا تعترض؟', 'اعتراض (يذهب لرئيس المجلس)', t => act('objectToRejection', { id: r.id, reason: t }, 'فُتح نزاع'), 'btn small danger'));
+    if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
+    if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
+    if (r.status === 'final') x.push(note('نهائي. استلمت النقاط.'));
+    return card(r, ...x);
+  }
+
+  // ---------- التبويبات ----------
+  const TABS = [['order', 'طلب جديد'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['wallet', 'رصيدي']];
+  function render() {
+    if (el.sheet.hidden || !backend.me()) return;
+    const v = backend.view(), tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
+    el.who.textContent = `${backend.me().name} • ${backend.points()} نقطة`;
+    el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => { tab = id; render(); } }, t,
+      id === 'board' && v.board.length ? h('i', { class: 'badge' }, v.board.length) : null,
+      id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
+    const body = { order: () => orderTab(), board: () => v.board.length ? v.board.map(r => card(r, h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب'))) : [note('لا توجد طلبات مفتوحة الآن.')],
+      mine: () => v.mine.length ? v.mine.map(mineCard) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? v.tasks.map(taskCard) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
+      wallet: () => walletTab(v), admin: () => adminTab(v) }[tab]();
+    el.body.replaceChildren(...[body].flat());
+  }
+  function orderTab() {
+    const text = h('textarea', { rows: 5, placeholder: 'ما المعلومة التي تريد أن تعرفها؟ اشرح بوضوح ما تحتاجه.', oninput: e => draft.text = e.target.value }, draft.text);
+    const price = h('input', { type: 'number', min: CONFIG.MIN_PRICE, step: 1, inputmode: 'numeric', value: draft.price, oninput: e => draft.price = e.target.value });
+    return h('div', { class: 'form' }, h('label', {}, 'طلبك للنادل'), text, h('label', {}, `السعر بالنقاط (رصيدك ${backend.points()})`), price,
+      note(`تُحجز النقاط فور النشر، وتُصرف لمقدم الإجابة بعد قبولك وانتهاء مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام، بعد خصم ${CONFIG.SITE_CUT_PERCENT}% للموقع (نسبة مؤقتة).`),
+      h('button', { class: 'btn', onclick: async () => { const ok = await run(() => backend.act('postRequest', { text: text.value, price: Number(price.value) }), 'سجّل النادل طلبك على اللوحة'); if (ok) { draft = { text: '', price: '10' }; tab = 'mine'; } render(); } }, 'ارسل الطلب'));
+  }
+  function walletTab(v) {
+    const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم' };
+    return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('نقاط تجريبية مجانية، بلا قيمة نقدية في هذه المرحلة.'),
+      ...(v.ledger.length ? v.ledger.map(e => h('div', { class: 'row' }, h('span', {}, names[e.reason] || e.reason), h('b', { class: e.to === backend.userId ? 'plus' : 'minus' }, (e.to === backend.userId ? '+' : '−') + e.amount), h('span', { class: 'meta' }, fmt(e.at)))) : [])];
+  }
+  function adminTab(v) {
+    const out = [];
+    out.push(h('h3', {}, 'دعوات الدخول'), h('button', { class: 'btn small', onclick: async () => { await run(async () => { const c = await backend.newInviteCode(); const link = `${location.origin}${location.pathname}?invite=${c}`; navigator.clipboard?.writeText(link).catch(() => { }); render(); }, 'نُسخ رابط الدعوة (يعمل مرة واحدة)'); } }, 'إنشاء رابط دعوة'));
+    for (const i of v.invites.slice(0, 8)) out.push(h('div', { class: 'row' }, h('code', {}, i.code), h('span', { class: 'meta' }, i.usedBy ? 'مستخدم' : 'متاح'), i.usedBy ? null : h('button', { class: 'btn small ghost', onclick: () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}?invite=${i.code}`).then(() => toast('نُسخ الرابط')) }, 'نسخ')));
+    out.push(h('h3', {}, `النزاعات (${v.disputes.length})`));
+    if (!v.disputes.length) out.push(note('لا توجد نزاعات.'));
+    for (const r of v.disputes) {
+      const when = h('input', { type: 'datetime-local' }), share = h('input', { type: 'number', min: 1, placeholder: 'حصة المجيب', inputmode: 'numeric' });
+      out.push(card(r,
+        h('div', { class: 'answer' }, h('b', {}, 'الطلب من: '), r.requesterName, ' • ', h('b', {}, 'المجيب: '), r.solverName),
+        h('div', { class: 'answer' }, h('b', {}, 'الإجابة: '), r.answer || '—'),
+        r.rejectReason ? h('div', { class: 'answer' }, h('b', {}, 'سبب الرفض: '), r.rejectReason) : null,
+        h('div', { class: 'answer' }, h('b', {}, r.disputeBy === 'requester' || r.disputeBy === 'me' ? 'اعتراض صاحب الطلب: ' : 'اعتراض المجيب: '), r.disputeReason),
+        r.meeting ? note(`الاجتماع: ${fmt(r.meeting.at)}`) : h('div', { class: 'abox' }, when, h('button', { class: 'btn small', onclick: () => act('scheduleMeeting', { id: r.id, at: when.value ? new Date(when.value).getTime() : NaN }, 'حُدد الموعد') }, 'تحديد موعد الاجتماع')),
+        h('div', { class: 'rulerow' },
+          h('button', { class: 'btn small', onclick: () => act('ruleDispute', { id: r.id, outcome: 'solver' }, 'حُكم للمجيب') }, 'الحكم للمجيب'),
+          h('button', { class: 'btn small', onclick: () => act('ruleDispute', { id: r.id, outcome: 'requester' }, 'حُكم لصاحب الطلب') }, 'الحكم لصاحب الطلب')),
+        h('div', { class: 'abox' }, share, h('button', { class: 'btn small ghost', onclick: () => act('ruleDispute', { id: r.id, outcome: 'split', solverShare: Number(share.value) }, 'حُكم بالتقسيم') }, 'تقسيم'))));
+    }
+    out.push(h('h3', {}, 'أدوات التجربة'), note('للتجربة المحلية فقط: قدّم الساعة لاختبار مهلة القبول التلقائي (3 أيام) ومهلة الاعتراض (10 أيام).'),
+      h('div', { class: 'rulerow' }, ...[1, 3, 10].map(n => h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.advanceDays(n); }, `قُدّم الوقت ${n} يوم`) }, `+${n} يوم`)),
+        h('button', { class: 'btn small danger', onclick: () => { if (confirm('مسح كل بيانات التجربة؟')) run(async () => { await backend.resetAll(); }, 'مسحت بيانات التجربة'); } }, 'مسح الكل')));
+    return out;
+  }
+
+  backend.subscribe(() => { if (!backend.me()) { el.auth.hidden = false; el.sheet.hidden = true; renderAuth(); } else el.auth.hidden = true; render(); hooks.onChange?.(); });
+  $('sheetClose').addEventListener('click', () => api.close());
+  const api = {
+    toast, start() { backend.me() ? el.auth.hidden = true : renderAuth(); },
+    open(t) { if (t) tab = t; el.sheet.hidden = false; render(); hooks.onOpen?.(); }, close() { el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
+  };
+  return api;
+}

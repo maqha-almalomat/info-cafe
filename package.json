@@ -1,0 +1,11 @@
+{
+  "name": "info-cafe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "sh scripts/vendor.sh",
+    "serve": "npx --yes serve .",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

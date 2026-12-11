@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120b08">
+<title>مقهى المعلومات</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="stage"></div>
+<div id="auth"></div>
+<p id="bootError" class="err" hidden></p>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div class="pill" id="who"></div><div class="pill gold" id="pts"></div>
+    <select id="qual" class="pill"><option value="low">جودة منخفضة</option><option value="medium" selected>جودة متوسطة</option><option value="high">جودة عالية</option></select>
+    <button id="logout" class="pill btnlike">خروج</button>
+  </div>
+  <div class="side"><button id="goWaiter" class="hudbtn">☕ النادل</button><button id="goBoard" class="hudbtn">📌 اللوحة</button><button id="myBtn" class="hudbtn">📋 طلباتي</button></div>
+  <div id="dot"></div><div id="tip">اقترب من النادل أو من لوحة المهام</div>
+  <button id="use" hidden></button>
+</div>
+
+<div id="mobile" hidden>
+  <div class="pad"><button id="mFwd">▲</button><button id="mLeft">◀</button><button id="mRight">▶</button><button id="mBack">▼</button></div>
+</div>
+
+<div id="sheet" hidden>
+  <div class="sheethead"><div><b>طاولة النادل</b> <span id="sheetWho" class="meta"></span></div><button id="sheetClose" class="btn small ghost">إغلاق ✕</button></div>
+  <div id="sheetTabs" class="tabs"></div>
+  <div id="sheetBody"></div>
+</div>
+<div id="toast" class="toast"></div>
+<script type="module" src="src/boot.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+import { createWorld, SPOTS } from './world.js';
+import { createBackend } from './store.js';
+import { createUI } from './ui.js';
+
+const $ = id => document.getElementById(id);
+let storage = null; try { storage = window.localStorage; storage.getItem('x'); } catch { storage = null; }
+const backend = createBackend(storage);
+const world = createWorld($('stage'));
+const keys = new Set(); const touch = { f: 0, s: 0 };
+let near = null;
+
+const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); } });
+ui.start();
+
+function updateHud() {
+  const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
+  if (me) { $('who').textContent = me.name + (me.role === 'chair' ? ' • رئيس المجلس' : ''); $('pts').textContent = backend.points() + ' نقطة'; }
+}
+const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open('order'); };
+$('use').addEventListener('click', interact);
+$('goWaiter').addEventListener('click', () => { world.teleport('waiter'); });
+$('goBoard').addEventListener('click', () => { world.teleport('board'); });
+$('logout').addEventListener('click', () => { ui.close(); backend.signOut(); });
+$('qual').addEventListener('change', e => world.setQuality(e.target.value));
+$('myBtn').addEventListener('click', () => ui.open('mine'));
+
+addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; keys.add(e.code); if (e.code === 'KeyE') interact(); if (e.code === 'Escape') ui.close(); });
+addEventListener('keyup', e => keys.delete(e.code));
+
+// النظر بالسحب (ماوس ولمس)
+const stage = $('stage'); let drag = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; world.look((e.clientX - drag.x) * 0.005, (e.clientY - drag.y) * 0.005); drag.x = e.clientX; drag.y = e.clientY; });
+const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
+stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+
+// أزرار الحركة للموبايل
+for (const [id, f, s] of [['mFwd', 1, 0], ['mBack', -1, 0], ['mLeft', 0, -1], ['mRight', 0, 1]]) {
+  const b = $(id); const on = e => { e.preventDefault(); touch.f = f; touch.s = s; }; const off = () => { touch.f = 0; touch.s = 0; };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (backend.me() && !ui.isOpen()) {
+    let f = touch.f, s = touch.s;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+    if (keys.has('KeyD')) s += 1; if (keys.has('KeyA')) s -= 1;
+    if (keys.has('ArrowLeft')) world.look(-1.6 * dt, 0); if (keys.has('ArrowRight')) world.look(1.6 * dt, 0);
+    if (f || s) world.move(Math.max(-1, Math.min(1, f)), Math.max(-1, Math.min(1, s)), dt);
+    const n = world.nearest();
+    if (n !== near) { near = n; $('use').hidden = !n; $('use').textContent = n ? SPOTS[n].label : ''; $('tip').textContent = n ? 'اضغط E أو الزر' : 'اقترب من النادل أو من لوحة المهام'; }
+  }
+  world.frame(dt); requestAnimationFrame(loop);
+}
+updateHud(); requestAnimationFrame(loop);

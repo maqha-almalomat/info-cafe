@@ -1,0 +1,269 @@
+// اختبارات طبقة البيانات الجديدة (SupabaseBackend) بخادم وهمي: تتأكد أن الواجهة
+// تُترجم لنداءات صحيحة، وأن الأخطاء تصل عربية، وأن الجلسة تُحفظ وتُجدَّد.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SupabaseBackend, LocalBackend, createBackend } from '../src/store.js';
+import { SupabaseClient, emailForName } from '../src/supabase.js';
+import { CafeError } from '../src/domain.js';
+
+const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
+const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
+const pgFail = (code, message) => ({ status: 400, body: { code: 'P0001', message, details: code, hint: null } });
+
+// خادم وهمي: يحاكي Auth و RPC بما يكفي لاختبار الطبقة
+class Fake {
+  constructor() {
+    this.users = new Map();          // email -> {id, password}
+    this.profiles = new Map();       // id -> {id, name, role}
+    this.invites = new Map([['FOUNDER', { code: 'FOUNDER', role: 'chair', used_by: null }]]);
+    this.requests = [];
+    this.ledger = [];
+    this.calls = [];
+    this.expired = new Set();
+    this.seq = 0;
+    this.fetch = this.fetch.bind(this);
+  }
+  addInvite(code) { this.invites.set(code, { code, role: 'member', used_by: null }); }
+  balance(id) { return this.ledger.reduce((t, e) => t + (e.to === id ? e.amount : 0) - (e.from === id ? e.amount : 0), 0); }
+  newToken(id) { return `tok.${id}.${++this.seq}`; }
+  uidFrom(headers) {
+    const raw = String(headers.Authorization || '').replace('Bearer ', '');
+    if (!raw || raw === 'ANON') return null;
+    if (this.expired.has(raw)) return 'EXPIRED';
+    const id = raw.split('.')[1];
+    return this.profiles.has(id) || [...this.users.values()].some(u => u.id === id) ? id : null;
+  }
+  session(id) { const t = this.newToken(id); return { access_token: t, refresh_token: 'ref.' + id + '.' + this.seq, expires_in: 3600, user: { id } }; }
+  view(r, uid) {
+    return { id: r.id, text: r.text, price: r.price, status: r.status, createdAt: r.createdAt,
+      deliveredAt: r.deliveredAt ?? null, acceptedAt: r.acceptedAt ?? null, rejectedAt: r.rejectedAt ?? null,
+      mine: r.requester === uid, taken: r.solver === uid };
+  }
+  rpc(fn, args, uid) {
+    const p = this.profiles.get(uid);
+    const needUid = () => { if (!uid) throw pgFail('NO_SESSION', 'سجّل الدخول أولًا.'); };
+    const need = () => { if (!p) throw pgFail('NO_SESSION', 'سجّل الدخول أولًا.'); };
+    switch (fn) {
+      case 'cafe_public_stats': return { members: this.profiles.size };
+      case 'cafe_invite_status': {
+        const inv = this.invites.get(String(args.p_code || '').toUpperCase());
+        if (!inv) return { valid: false, reason: 'BAD_INVITE' };
+        if (inv.used_by) return { valid: false, reason: 'INVITE_USED' };
+        return { valid: true, role: inv.role };
+      }
+      case 'cafe_register': {
+        needUid();
+        const inv = this.invites.get(String(args.p_invite || '').toUpperCase());
+        if (!inv) throw pgFail('BAD_INVITE', 'رابط الدعوة غير صالح.');
+        if (inv.used_by) throw pgFail('INVITE_USED', 'رابط الدعوة استُخدم من قبل.');
+        if ([...this.profiles.values()].some(x => x.name.toLowerCase() === String(args.p_name).toLowerCase())) throw pgFail('NAME_TAKEN', 'الاسم مستخدم.');
+        this.profiles.set(uid, { id: uid, name: args.p_name, role: inv.role });
+        inv.used_by = uid;
+        this.ledger.push({ from: 'mint', to: uid, amount: 100, reason: 'grant' });
+        return { id: uid, name: args.p_name, role: inv.role };
+      }
+      case 'cafe_view': {
+        need();
+        return { me: { id: uid, name: p.name, role: p.role }, points: this.balance(uid), memberCount: this.profiles.size,
+          board: this.requests.filter(r => r.status === 'open' && r.requester !== uid).map(r => this.view(r, uid)),
+          mine: this.requests.filter(r => r.requester === uid).map(r => this.view(r, uid)),
+          tasks: this.requests.filter(r => r.solver === uid).map(r => this.view(r, uid)),
+          disputes: [], invites: [], meetings: [], ledger: [] };
+      }
+      case 'cafe_post_request': {
+        need();
+        if (this.balance(uid) < args.p_price) throw pgFail('NO_POINTS', 'رصيدك لا يكفي لهذا السعر.');
+        const r = { id: 'r' + (this.requests.length + 1), requester: uid, solver: null, text: args.p_text, price: args.p_price, status: 'open', createdAt: 1700000000000 };
+        this.requests.push(r);
+        this.ledger.push({ from: uid, to: 'escrow:' + r.id, amount: args.p_price, reason: 'hold' });
+        return { id: r.id };
+      }
+      case 'cafe_claim_request': {
+        need();
+        const r = this.requests.find(x => x.id === args.p_id);
+        if (!r || r.status !== 'open') throw pgFail('BAD_STATE', 'الطلب غير متاح.');
+        if (r.requester === uid) throw pgFail('SELF_CLAIM', 'لا يمكنك أخذ طلبك أنت.');
+        r.status = 'claimed'; r.solver = uid; return null;
+      }
+      case 'cafe_deliver_answer': {
+        need();
+        const r = this.requests.find(x => x.id === args.p_id);
+        if (!r || r.solver !== uid || r.status !== 'claimed') throw pgFail('BAD_STATE', 'لا يمكنك تسليم إجابة لهذا الطلب.');
+        r.status = 'delivered'; r.deliveredAt = 1700000000000; return null;
+      }
+      case 'cafe_accept_answer': {
+        need();
+        const r = this.requests.find(x => x.id === args.p_id);
+        if (!r || r.requester !== uid || r.status !== 'delivered') throw pgFail('BAD_STATE', 'لا يمكنك قبول هذه الإجابة الآن.');
+        r.status = 'accepted'; r.acceptedAt = 1700000000000; return null;
+      }
+      case 'cafe_create_invite': {
+        need();
+        if (p.role !== 'chair') throw pgFail('NOT_CHAIR', 'هذا الإجراء لرئيس المجلس فقط.');
+        const code = 'NEW' + (this.invites.size + 10);
+        this.invites.set(code, { code, role: 'member', used_by: null });
+        return code;
+      }
+      case 'cafe_advance_days': need(); return null;
+      case 'cafe_reset_all': need(); return null;
+      default: throw pgFail('RPC_ERROR', 'دالة غير معروفة: ' + fn);
+    }
+  }
+  async fetch(url, init = {}) {
+    const path = String(url).replace('https://x.supabase.co', '');
+    const body = init.body ? JSON.parse(init.body) : {};
+    this.calls.push([path, body]);
+    if (path === '/auth/v1/signup') {
+      const known = this.users.get(body.email);
+      if (known) return reply(200, { user: { id: known.id, email: body.email } }); // حساب موجود بدون جلسة
+      const id = 'u' + (this.users.size + 1);
+      this.users.set(body.email, { id, password: body.password });
+      return reply(200, this.session(id));
+    }
+    if (path.startsWith('/auth/v1/token?grant_type=password')) {
+      const u = this.users.get(body.email);
+      if (!u || u.password !== body.password) return reply(400, { code: 'invalid_credentials', message: 'Invalid login credentials' });
+      return reply(200, this.session(u.id));
+    }
+    if (path.startsWith('/auth/v1/token?grant_type=refresh_token')) {
+      const id = String(body.refresh_token || '').split('.')[1];
+      if (!this.users.has(id) && !this.profiles.has(id)) return reply(400, { code: 'invalid_grant', message: 'Invalid Refresh Token' });
+      return reply(200, this.session(id));
+    }
+    if (path === '/auth/v1/logout') return reply(204);
+    if (path.startsWith('/rest/v1/rpc/')) {
+      const fn = path.slice('/rest/v1/rpc/'.length);
+      const uid = this.uidFrom(init.headers || {});
+      if (uid === 'EXPIRED') return reply(401, { code: 'PGRST301', message: 'JWT expired' });
+      try { return reply(200, this.rpc(fn, body, uid)); }
+      catch (e) { if (e && e.body) return reply(e.status, e.body); throw e; }
+    }
+    return reply(404, { message: 'not found: ' + path });
+  }
+}
+
+function mk(fake, storage = mem()) {
+  const client = new SupabaseClient({ url: 'https://x.supabase.co', anonKey: 'ANON', fetch: fake.fetch, storage, now: () => 1_700_000_000_000 });
+  const b = new SupabaseBackend({ client, storage, autoPoll: false });
+  return { b, client, storage };
+}
+
+test('التسجيل: يفحص الدعوة، ينشئ الحساب، يستهلك الدعوة، ويعطي النقاط الابتدائية', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b } = mk(fake); await b.ready;
+  assert.equal(b.me(), null);
+  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'aaaaaa' });
+  assert.equal(b.me().name, 'أحمد');
+  assert.equal(b.points(), 100);
+  assert.equal(fake.invites.get('AAAAAA').used_by, b.userId);
+  const order = fake.calls.map(c => c[0]);
+  assert.ok(order.indexOf('/rest/v1/rpc/cafe_invite_status') < order.indexOf('/auth/v1/signup'), 'الدعوة تُفحص قبل إنشاء الحساب');
+  assert.ok(order.indexOf('/auth/v1/signup') < order.indexOf('/rest/v1/rpc/cafe_register'), 'التسجيل يأتي بعد إنشاء حساب الدخول');
+});
+
+test('الدعوة المستخدمة لا تُنشئ حسابًا جديدًا', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const first = mk(fake); await first.b.ready;
+  await first.b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  const second = mk(fake); await second.b.ready;
+  await assert.rejects(() => second.b.signUp({ name: 'سارة', password: 'secret2', inviteCode: 'AAAAAA' }),
+    e => e instanceof CafeError && e.code === 'INVITE_USED');
+  assert.equal(fake.users.size, 1, 'لم يُنشأ حساب دخول ثانٍ');
+});
+
+test('كلمة مرور خطأ ترجع رسالة عربية واضحة', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b } = mk(fake); await b.ready;
+  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signOut();
+  await assert.rejects(() => b.signIn({ name: 'أحمد', password: 'خطأ' }),
+    e => e.code === 'BAD_LOGIN' && /كلمة المرور/.test(e.message));
+});
+
+test('الجلسة تُحفظ وتُستعاد بعد إعادة تحميل الصفحة', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const storage = mem();
+  const one = mk(fake, storage); await one.b.ready;
+  await one.b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  const two = mk(fake, storage); await two.b.ready;
+  assert.equal(two.b.me().name, 'أحمد');
+  assert.equal(two.b.points(), 100);
+});
+
+test('دورة كاملة عبر الطبقة: طلب، أخذ، تسليم، قبول — والحالة تتغير في الخادم', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA'); fake.addInvite('BBBBBB');
+  const a = mk(fake); const b = mk(fake);
+  await a.b.ready; await b.b.ready;
+  await a.b.signUp({ name: 'سائل', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.b.signUp({ name: 'مجيب', password: 'secret2', inviteCode: 'BBBBBB' });
+
+  await a.b.act('postRequest', { text: 'ما عاصمة أستراليا؟', price: 30 });
+  assert.equal(a.b.points(), 70);
+  const call = fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_post_request').pop();
+  assert.deepEqual(call[1], { p_text: 'ما عاصمة أستراليا؟', p_price: 30 });
+
+  await b.b.refresh();
+  const [open] = b.b.view().board;
+  assert.equal(open.text, 'ما عاصمة أستراليا؟');
+  await b.b.act('claimRequest', { id: open.id });
+  await b.b.act('deliverAnswer', { id: open.id, text: 'كانبرا' });
+  await a.b.refresh();
+  assert.equal(a.b.view().mine[0].status, 'delivered');
+  await a.b.act('acceptAnswer', { id: open.id });
+  assert.equal(fake.requests[0].status, 'accepted');
+  await b.b.refresh(); // الطرف الآخر يرى التحديث عند أول تحديث للشاشة
+  assert.equal(b.b.view().tasks[0].status, 'accepted');
+});
+
+test('أخطاء القاعدة تصل كـ CafeError بالرمز والرسالة العربية', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b } = mk(fake); await b.ready;
+  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await assert.rejects(() => b.act('postRequest', { text: 'طلب غالي جدًا', price: 500 }),
+    e => e instanceof CafeError && e.code === 'NO_POINTS' && /رصيدك/.test(e.message));
+});
+
+test('توكن منتهي: تُجدَّد الجلسة ويُعاد النداء مرة واحدة', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b, client } = mk(fake); await b.ready;
+  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  fake.expired.add(client.session.access_token);
+  const before = fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_view').length;
+  await b.refresh();
+  const after = fake.calls.filter(c => c[0] === '/rest/v1/rpc/cafe_view').length;
+  assert.ok(fake.calls.some(c => String(c[0]).includes('grant_type=refresh_token')), 'طلب تجديد التوكن');
+  assert.equal(after, before + 2, 'نداء فاشل ثم ناجح بعد التجديد');
+  assert.equal(b.me().name, 'أحمد');
+});
+
+test('الخروج يمسح الجلسة والمستخدم', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const storage = mem();
+  const { b } = mk(fake, storage); await b.ready;
+  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await b.signOut();
+  assert.equal(b.me(), null);
+  assert.equal(b.points(), 0);
+  assert.equal(storage.getItem('info_cafe_session_v1'), null);
+});
+
+test('رئيس المجلس فقط ينشئ دعوة (القاعدة في الخادم تُبلَّغ كما هي)', async () => {
+  const fake = new Fake(); fake.addInvite('AAAAAA');
+  const { b } = mk(fake); await b.ready;
+  await b.signUp({ name: 'أحمد', password: 'secret1', inviteCode: 'AAAAAA' });
+  await assert.rejects(() => b.newInviteCode(), e => e.code === 'NOT_CHAIR');
+});
+
+test('بريد الحساب مشتق من الاسم وثابت', async () => {
+  const a = await emailForName('Ahmed  Gamal', 'info-cafe.app');
+  const b = await emailForName(' ahmed gamal ', 'info-cafe.app');
+  const c = await emailForName('أحمد جمال', 'info-cafe.app');
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.match(a, /^u[0-9a-f]{32}@info-cafe\.app$/);
+  assert.match(c, /^u[0-9a-f]{32}@info-cafe\.app$/);
+});
+
+test('بدون إعدادات، تُستخدم النسخة المحلية', () => {
+  assert.ok(createBackend(null, { url: '', anonKey: '' }) instanceof LocalBackend);
+});

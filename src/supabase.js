@@ -1,0 +1,142 @@
+// عميل صغير لـ Supabase: تسجيل الدخول (Auth) ونداء الدوال (RPC) بدون أي مكتبة خارجية.
+// السبب: المشروع بلا أدوات بناء، وكل ما نحتاجه نداءات HTTPS بسيطة.
+import { CafeError } from './domain.js';
+
+const SESSION_KEY = 'info_cafe_session_v1';
+
+// ترجمة أخطاء Supabase الإنجليزية إلى رسائل عربية واضحة
+const AUTH_ERRORS = {
+  invalid_credentials: ['BAD_LOGIN', 'الاسم أو كلمة المرور غير صحيحة.'],
+  invalid_grant: ['BAD_LOGIN', 'الاسم أو كلمة المرور غير صحيحة.'],
+  user_already_exists: ['NAME_TAKEN', 'الاسم مستخدم.'],
+  email_exists: ['NAME_TAKEN', 'الاسم مستخدم.'],
+  weak_password: ['BAD_PASSWORD', 'كلمة المرور ضعيفة، جرّب كلمة أطول.'],
+  email_not_confirmed: ['NEED_CONFIRM', 'الحساب محتاج تأكيد بريد، وده مش متاح دلوقتي.'],
+  over_email_send_rate_limit: ['RATE_LIMIT', 'محاولات كتير، استنى شوية وجرّب تاني.'],
+  over_request_rate_limit: ['RATE_LIMIT', 'محاولات كتير، استنى شوية وجرّب تاني.'],
+  signup_disabled: ['SIGNUP_OFF', 'فتح حسابات جديدة مقفول حاليًا.'],
+  email_address_invalid: ['BAD_EMAIL', 'تعذّر تجهيز الحساب، جرّب اسمًا مختلفًا.'],
+  validation_failed: ['BAD_INPUT', 'البيانات غير صالحة.'],
+};
+
+function authError(res) {
+  const d = res.data || {};
+  const code = d.code || d.error_code || d.error || '';
+  const known = AUTH_ERRORS[code];
+  if (known) return new CafeError(known[0], known[1]);
+  const raw = d.msg || d.message || d.error_description || '';
+  if (/invalid login credentials/i.test(raw)) return new CafeError('BAD_LOGIN', 'الاسم أو كلمة المرور غير صحيحة.');
+  if (/already registered|already exists/i.test(raw)) return new CafeError('NAME_TAKEN', 'الاسم مستخدم.');
+  if (/password/i.test(raw) && /least|weak|short/i.test(raw)) return new CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
+  return new CafeError(code || 'AUTH_ERROR', raw || 'تعذّر إتمام العملية مع الخادم.');
+}
+
+// أخطاء دوال قاعدة البيانات: الرسالة عربية من السيرفر، والرمز في details
+function rpcError(res) {
+  const d = res.data || {};
+  const code = typeof d.details === 'string' && /^[A-Z_]+$/.test(d.details) ? d.details : (d.code || 'RPC_ERROR');
+  const msg = d.message || 'تعذّر تنفيذ العملية.';
+  if (/JWT expired|invalid JWT|JWT/i.test(msg)) return new CafeError('NO_SESSION', 'انتهت الجلسة. سجّل الدخول من جديد.');
+  return new CafeError(code, msg);
+}
+
+const norm = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+// بريد ثابت مشتق من الاسم — نفس الاسم يعطي نفس البريد دائمًا
+export async function emailForName(name, domain = 'info-cafe.app') {
+  const data = new TextEncoder().encode('info-cafe:' + norm(name));
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return 'u' + hex.slice(0, 32) + '@' + domain;
+}
+
+export class SupabaseClient {
+  constructor({ url, anonKey, fetch: fetchImpl = null, storage = null, now = () => Date.now() }) {
+    this.url = String(url || '').replace(/\/+$/, '');
+    this.anonKey = anonKey;
+    this._fetch = fetchImpl || ((...a) => fetch(...a));
+    this.storage = storage;
+    this.now = now;
+    this.session = null;
+  }
+
+  async load() {
+    try {
+      const raw = this.storage?.getItem(SESSION_KEY);
+      this.session = raw ? JSON.parse(raw) : null;
+    } catch { this.session = null; }
+    return this.session;
+  }
+  _save(s) {
+    this.session = s || null;
+    try { if (s) this.storage?.setItem(SESSION_KEY, JSON.stringify(s)); else this.storage?.removeItem(SESSION_KEY); } catch { /* التخزين غير متاح */ }
+  }
+  _storeTokens(d) {
+    this._save({
+      access_token: d.access_token,
+      refresh_token: d.refresh_token,
+      expires_at: this.now() + (Number(d.expires_in) || 3600) * 1000,
+      user: d.user || this.session?.user || null,
+    });
+  }
+
+  async _req(path, { method = 'GET', body, token } = {}) {
+    const headers = { apikey: this.anonKey, 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await this._fetch(this.url + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  async signUp(email, password) {
+    const r = await this._req('/auth/v1/signup', { method: 'POST', body: { email, password } });
+    if (!r.ok) throw authError(r);
+    if (!r.data?.access_token) return { session: null, user: r.data?.user ?? null };
+    this._storeTokens(r.data);
+    return { session: this.session, user: r.data.user };
+  }
+
+  async signInWithPassword(email, password) {
+    const r = await this._req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
+    if (!r.ok) throw authError(r);
+    this._storeTokens(r.data);
+    return this.session;
+  }
+
+  async refresh() {
+    const rt = this.session?.refresh_token;
+    if (!rt) throw new CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    const r = await this._req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: rt } });
+    if (!r.ok) { this._save(null); throw new CafeError('NO_SESSION', 'انتهت الجلسة. سجّل الدخول من جديد.'); }
+    this._storeTokens(r.data);
+    return this.session;
+  }
+
+  async signOut() {
+    const token = this.session?.access_token;
+    this._save(null);
+    if (token) { try { await this._req('/auth/v1/logout', { method: 'POST', token }); } catch { /* الخروج محليًا كفاية */ } }
+  }
+
+  // نداء دالة في قاعدة البيانات. anon=true للدوال المسموحة قبل تسجيل الدخول.
+  async rpc(fn, args = {}, { anon = false } = {}) {
+    if (anon) {
+      const r = await this._req('/rest/v1/rpc/' + fn, { method: 'POST', body: args, token: this.anonKey });
+      if (!r.ok) throw rpcError(r);
+      return r.data;
+    }
+    if (!this.session) throw new CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    if (this.session.expires_at && this.now() > this.session.expires_at - 60000) await this.refresh();
+    let r = await this._req('/rest/v1/rpc/' + fn, { method: 'POST', body: args, token: this.session.access_token });
+    if (r.status === 401) {
+      await this.refresh();
+      r = await this._req('/rest/v1/rpc/' + fn, { method: 'POST', body: args, token: this.session.access_token });
+    }
+    if (!r.ok) throw rpcError(r);
+    return r.data;
+  }
+}
