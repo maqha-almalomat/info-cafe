@@ -52,14 +52,31 @@ drop policy if exists "media read parties" on storage.objects;
 create policy "media read parties" on storage.objects for select to authenticated
   using (bucket_id = 'request-media' and exists (
     select 1 from public.request_media m
-      join public.requests r on r.id = m.request_id
      where m.path = storage.objects.name
-       and (r.requester_id = auth.uid() or r.solver_id = auth.uid() or public.cafe_is_chair())));
+       and public.cafe_can_see_request(m.request_id)));
 
 drop policy if exists "media delete own" on storage.objects;
 create policy "media delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'request-media'
          and (storage.foldername(name))[1] = auth.uid()::text);
+
+
+-- ---------- 3ب) دالة مساعدة: هل العضو ده من أطراف الطلب؟ ----------
+-- security definer عشان تتخطى RLS جوه السياسات نفسها (من غير تكرار لا نهائي)
+create or replace function public.cafe_can_see_request(p_id uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.requests r
+     where r.id = p_id
+       and (r.requester_id = auth.uid() or r.solver_id = auth.uid() or public.cafe_is_chair()));
+$$;
+revoke all on function public.cafe_can_see_request(uuid) from public, anon;
+grant execute on function public.cafe_can_see_request(uuid) to authenticated;
+
+-- صفوف المرفقات نفسها: أطراف الطلب بس
+drop policy if exists "media rows parties" on public.request_media;
+create policy "media rows parties" on public.request_media for select to authenticated
+  using (public.cafe_can_see_request(request_id));
 
 -- ---------- 4) ربط الملف بالطلب ----------
 create or replace function public.cafe_add_media(
