@@ -171,13 +171,13 @@ export class LocalBackend {
   }
   // للتجربة فقط: تقديم الساعة لاختبار المهل (3 و10 أيام)
   advanceDays(n) { this.data.offset += n * D.DAY; this._tick(); this._save(); this._emit(); }
-  resetAll() { this.data = { state: D.initState(), auth: {}, session: null, offset: 0 }; this.userId = null; this.lastPassword = null; this.membersList = null; this._save(); this._emit(); }
+  resetAll() { this.data = { state: D.initState(), auth: {}, session: null, offset: 0 }; this.userId = null; this.lastPassword = null; this.members = null; this._save(); this._emit(); }
 
   // ---------- كلمة المرور من غير إيميل (النسخة المحلية) ----------
   async loadMembers() {
-    this.membersList = Object.values(this.state.users).map(u => ({ id: u.id, name: u.name, pseudonym: u.pseudonym || u.name, role: u.role,
+    this.members = Object.values(this.state.users).map(u => ({ id: u.id, name: u.name, pseudonym: u.pseudonym || u.name, role: u.role,
       joinedAt: u.createdAt, points: D.balance(this.state, u.id), solved: u.stats.solved }));
-    return this.membersList;
+    return this.members;
   }
   async changePassword(current, next) {
     const u = this.me();
@@ -592,7 +592,8 @@ export class SupabaseBackend {
 
   // ---------- كلمة المرور من غير إيميل ----------
   // قائمة الأعضاء (رئيس المجلس فقط — القاعدة ترفض غيره)
-  async loadMembers() { this.membersList = await this.client.rpc('cafe_members'); return this.membersList; }
+  // membersList (من غير this) هي دالة rpc للأعضاء؛ نتيجة التحميل بتتخزن في this.members
+  async loadMembers() { this.members = await this.client.rpc('cafe_members'); return this.members; }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {

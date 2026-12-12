@@ -1248,13 +1248,14 @@ export function createUI(backend, hooks) {
     // أعضاء المقهى: رئيس المجلس يعمل كلمة مرور جديدة ويبعتها للعضو بنفسه
     out.push(h('h3', {}, 'أعضاء المقهى'),
       note('أي كلمة مرور بتغيّرها هنا محتاجة كلمة مرورك إنت، وبتتسجل في سجل التدقيق.'));
-    if (backend.membersList == null) {
+    // ملاحظة: membersList دالة RPC (مش مصفوفة)، فالقائمة المحمّلة بتتخزن في members
+    if (!Array.isArray(backend.members)) {
       out.push(note('بنجيب قائمة الأعضاء...'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
-    } else if (!backend.membersList.length) {
+    } else if (!backend.members.length) {
       out.push(note('لا يوجد أعضاء غيرك.'));
     } else {
-      for (const m of backend.membersList) {
+      for (const m of backend.members) {
         out.push(h('div', { class: 'row' },
           h('span', {}, m.pseudonym, m.role === 'chair' ? ' (رئيس المجلس)' : ''),
           h('span', { class: 'meta' }, `${m.name} • ${m.points} نقطة • ${m.solved} مهمة`),
