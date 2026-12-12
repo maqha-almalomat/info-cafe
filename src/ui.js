@@ -636,8 +636,15 @@ export function createUI(backend, hooks) {
   const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return true; } };
   const markIntroSeen = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* التخزين غير متاح */ } };
 
+  // اسم العضو المستعار من البروفايل؛ لو لسه مفيش، صيغة عامة
+  const meName = () => { const m = backend.me(); return String((m && (m.pseudonym || m.name)) || '').trim(); };
+  const stepText = i => (i === 0
+    ? (meName() ? `أهلًا يا ${meName()}، أنا النادل، وهشرحلك المكان في دقيقة.` : 'أهلًا بيك، أنا النادل، وهشرحلك المكان في دقيقة.')
+    : WAITER_STEPS[i]);
+  const menuText = () => (meName() ? `أهلًا يا ${meName()} ☕ تحب تعمل إيه؟` : 'أهلًا بيك ☕ تحب تعمل إيه؟');
+
   const WAITER_STEPS = [
-    'أهلًا بيك في مقهى المعلومات. أنا النادل، وهشرحلك المكان في دقيقة.',
+    '',
     'هنا اللي يعرف حاجة، بيساعد اللي محتاجها. تسأل سؤال، وتحجز عليه نقاط، وأول واحد يجيب الإجابة الصح، ياخد النقاط.',
     'ولو معاك معلومة حد محتاجها، خد مهمة من اللوحة، جهّز الإجابة، ولما صاحب السؤال يقبلها، النقاط تبقى لك.',
     'مفيش أسماء حقيقية هنا. كل واحد باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين.',
@@ -684,7 +691,7 @@ export function createUI(backend, hooks) {
     if (wMode === 'menu') {
       const items = WAITER_MENU.map(m => h('button', { class: 'bub-item', onclick: () => pickMenu(m) }, m.label));
       bubBody.replaceChildren(
-        h('p', { class: 'bub-text' }, 'أهلًا بيك ☕ أنا النادل. تحب تعمل إيه؟'),
+        h('p', { class: 'bub-text' }, menuText()),
         h('div', { class: 'bub-menu' }, ...items));
       bubRow.replaceChildren(
         h('span', { class: 'meta bub-note' }, 'اختار من فوق، أو اقفل واتمشى في المكان.'),
@@ -694,7 +701,7 @@ export function createUI(backend, hooks) {
     const dots = h('div', { class: 'bub-dots' }, ...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
     const next = h('button', { class: 'btn small', onclick: () => onBubbleNext() },
       !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي'));
-    bubBody.replaceChildren(h('p', { class: 'bub-text' }, WAITER_STEPS[waiterStep] || ''));
+    bubBody.replaceChildren(h('p', { class: 'bub-text' }, stepText(waiterStep) || ''));
     bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(),
       h('button', { class: 'btn small ghost', onclick: () => { markIntroSeen(); stopVoice(); showMenu(); } }, 'تخطّي'), next));
   }
