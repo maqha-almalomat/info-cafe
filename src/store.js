@@ -580,8 +580,6 @@ export class SupabaseBackend {
   }
 
   // أدوات التجربة: تقديم الساعة ومسح البيانات (لرئيس المجلس فقط، والقاعدة تتحقق من ذلك)
-  async advanceDays(n) { await this.client.rpc('cafe_advance_days', { p_days: n }); await this.refresh(); }
-  async resetAll() { await this.client.rpc('cafe_reset_all'); await this.refresh(); }
 
   // ---------- كلمة المرور من غير إيميل ----------
   // قائمة الأعضاء (رئيس المجلس فقط — القاعدة ترفض غيره)

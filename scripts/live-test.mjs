@@ -44,8 +44,8 @@ await a.client.rpc('cafe_accept_answer', { p_id: posted.id });
 const tasksB = await b.client.rpc('cafe_view');
 log('حالة الطلب عند المجيب بعد القبول', { status: tasksB.tasks[0].status, points: tasksB.points });
 
-// تقديم الساعة 10 أيام (رئيس المجلس) لتنتهي مهلة الاعتراض ويُصرف المبلغ
-await a.client.rpc('cafe_advance_days', { p_days: 10 });
+// ملاحظة: دالة تقديم الساعة اتشالت من الخادم (كانت أداة تجربة). الصرف النهائي
+// بيتحقق منه اختبار مهلة الاعتراض الحقيقي بـpg_cron، مش من هنا.
 const finalA = await a.client.rpc('cafe_view');
 const finalB = await b.client.rpc('cafe_view');
 log('بعد 10 أيام: الحالة والرصيد', {

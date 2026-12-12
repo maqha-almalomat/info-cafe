@@ -60,3 +60,32 @@ select taken_on, bytes, jsonb_array_length(payload->'users') as users
 
 **تحذير:** الصورة فيها `encrypted_password` (هاش bcrypt). ممنوع نسخها أو تصديرها لأي مكان
 بره المشروع، وممنوع تظهر في أي لوج أو رسالة.
+
+## نسخة احتياطية من المرفقات (الصور والفويس)
+
+الملفات نفسها مش جوه نسخ الداتابيز (النسخ فيها المسارات بس). النسخة دي بتتنفذ من جهازك بحساب رئيس المجلس:
+
+```bash
+INFO_CAFE_CHAIR_EMAIL='بريدك' INFO_CAFE_CHAIR_PASSWORD='كلمتك' node scripts/backup-media.mjs
+```
+
+- بتنزّل كل مرفق في `backup-media/<التاريخ>/<رقم الطلب>/` ومعاها `manifest.json` فيه المسار الأصلي والحجم وsha256 لكل ملف.
+- بتشتغل بحقوق رئيس المجلس بس (هو الوحيد اللي بيشوف مرفقات كل الطلبات)، ومحتاجة نت.
+- لو الملف موجود بالفعل في المجلد بتتخطاه، فتقدر تشغّلها كل يوم على نفس المجلد.
+- الحدود اللي لازم تعرفها:
+  - مش تلقائية — لازم تشغّلها بنفسك (Supabase Free مبيعملش نسخ للـStorage).
+  - مابتاخدش ملفات اتحذفت صفوفها من الداتابيز (الملف نفسه ممكن يبقى موجود في الـbucket من غير صف).
+  - مابتاخدش إعدادات الـbucket ولا الـpolicies — دول في `supabase/migration-media.sql`.
+- الرجوع: ارفع الملفات تاني من لوحة Supabase → Storage → request-media بنفس المسار اللي في `manifest.json`، وبعدين رجّع صفوف `request_media` من نسخة الداتابيز. لو الصف والملف رجعوا بنفس المسار، المرفق بيشتغل زي الأول.
+
+### تنظيف الملفات اليتيمة
+
+Supabase بيمنع حذف `storage.objects` بـSQL ("Direct deletion from storage tables is not allowed").
+الملفات اللي صفوفها اتشالت لازم تتحذف من لوحة Supabase → Storage → request-media (اختيار الملفات → Delete)،
+أو بـStorage API بجلسة صاحب الملف:
+
+```bash
+curl -X DELETE "$SUPABASE_URL/storage/v1/object/request-media" \
+  -H "apikey: $ANON" -H "Authorization: Bearer $USER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"prefixes":["<user-id>/<request-id>/<file>"]}'
+```

@@ -775,9 +775,6 @@ export function createUI(backend, hooks) {
           h('button', { class: 'btn small', onclick: () => act('ruleDispute', { id: r.id, outcome: 'requester' }, 'حُكم لصاحب الطلب') }, 'الحكم لصاحب الطلب')),
         h('div', { class: 'abox' }, share, h('button', { class: 'btn small ghost', onclick: () => act('ruleDispute', { id: r.id, outcome: 'split', solverShare: Number(share.value) }, 'حُكم بالتقسيم') }, 'تقسيم'))));
     }
-    out.push(h('h3', {}, 'أدوات التجربة'), note('للتجربة المحلية فقط: قدّم الساعة لاختبار مهلة القبول التلقائي (3 أيام) ومهلة الاعتراض (10 أيام).'),
-      h('div', { class: 'rulerow' }, ...[1, 3, 10].map(n => h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.advanceDays(n); }, `قُدّم الوقت ${n} يوم`) }, `+${n} يوم`)),
-        h('button', { class: 'btn small danger', onclick: () => { if (confirm('مسح كل بيانات التجربة؟')) run(async () => { await backend.resetAll(); }, 'مسحت بيانات التجربة'); } }, 'مسح الكل')));
     return out;
   }
 
