@@ -81,7 +81,7 @@ export function createUI(backend, hooks) {
   };
 
   // ---------- الدخول ----------
-  let authMode = 'signin';   // signin | signup | reset | pending
+  let authMode = 'signin', authError = '';   // signin | signup | reset | pending
   let pendingEmail = '';
   let lastEmail = '';
   const byEmail = () => backend.authKind?.() === 'email';
@@ -153,6 +153,7 @@ export function createUI(backend, hooks) {
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
     const go = h('button', { class: 'btn', onclick: async () => {
       lastEmail = byEmail() ? mail.value.trim() : '';
+      authError = '';
       try {
         if (signup) {
           const r = await backend.signUp({ name: name.value, pseudonym: alias.value, email: mail.value, password: pw.value, inviteCode: code.value });
@@ -160,14 +161,19 @@ export function createUI(backend, hooks) {
         } else {
           await backend.signIn(byEmail() ? { email: mail.value, password: pw.value } : { name: name.value, password: pw.value });
         }
-      } catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر: ' + e.message, true); }
+      } catch (e) {
+        authError = e instanceof CafeError ? e.message : 'تعذّر: ' + e.message;
+        toast(authError, true);
+        renderAuth();
+      }
     } }, signup ? 'إنشاء حساب' : 'دخول');
     const first = !Object.keys(backend.state.users).length;
     el.auth.replaceChildren(authShell(
       h('p', { class: 'lead' }, 'الدخول بدعوة خاصة فقط. اطلب معلومة من النادل، أو خذ مهمة من اللوحة.'),
+      authError ? h('p', { class: 'autherr', role: 'alert' }, authError) : null,
       h('div', { class: 'seg' },
-        h('button', { class: authMode === 'signin' ? 'sel' : '', onclick: () => { authMode = 'signin'; renderAuth(); } }, 'لدي حساب'),
-        h('button', { class: authMode === 'signup' ? 'sel' : '', onclick: () => { authMode = 'signup'; renderAuth(); } }, 'لدي دعوة')),
+        h('button', { class: authMode === 'signin' ? 'sel' : '', onclick: () => { authMode = 'signin'; authError = ''; renderAuth(); } }, 'لدي حساب'),
+        h('button', { class: authMode === 'signup' ? 'sel' : '', onclick: () => { authMode = 'signup'; authError = ''; renderAuth(); } }, 'لدي دعوة')),
       signup ? name : null,
       signup ? alias : null,
       byEmail() ? mail : (signup ? null : name),

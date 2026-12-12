@@ -137,3 +137,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* العناصر المخفية تختفي فعلاً حتى لو الكلاس بتاعها بيديها display */
 [hidden] { display: none !important; }
+
+/* رسالة خطأ الدخول جوه الكارت */
+.autherr { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.6;
+  color: #ffd0c8; background: rgba(255, 120, 100, .12); border: 1px solid rgba(255, 120, 100, .45); }
