@@ -158,6 +158,22 @@ button,input,select,textarea{font:inherit;color:inherit}
 .waiter-bub.show { opacity: 1; pointer-events: auto; }
 #use.bub-hidden, #tip.bub-hidden { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .waiter-bub.behind { opacity: 0; pointer-events: none; }
+/* الفقاعة المثبتة: بتقف تحت الشاشة بعد ما الكاميرا تسيب البار (وقت المراسم) */
+.waiter-bub.pinned {
+  left: 50%; top: auto; right: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: min(420px, 92vw);
+  transform: translate(-50%, 0) !important;
+}
+.waiter-bub.pinned .bub-tail { display: none; }
+/* اسم المتكلم: لكل واحد لونه، عشان تعرف مين بيكلمك */
+.bub-who { font-size: 12.5px; font-weight: 700; letter-spacing: .2px; color: #ffcf8a; margin: 0 0 6px; }
+.waiter-bub.wtr .bub-who { color: #9fe6c4; }
+.waiter-bub.mgr { background: #1b1410; border-color: rgba(214, 197, 160, .55); }
+.waiter-bub.mgr .bub-who { color: #d9cbb0; }
+.waiter-bub.mgr .bub-text { color: #e8e0d2; }
+.waiter-bub.mgr .bub-item { border-color: rgba(214, 197, 160, .35); background: rgba(214, 197, 160, .07); }
+.bub-item.sel { border-color: rgba(255, 207, 138, .8); background: rgba(255, 207, 138, .18); }
 .bub-hi { margin: 0 0 4px; font-size: 13px; color: #ffcf8a; font-weight: 700; }
 .bub-text { margin: 0 0 10px; font-size: 15px; line-height: 1.75; }
 .waiter-fab { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); inset-inline-start: 14px; z-index: 25; background: rgba(18,11,8,.88); color: #ffcf8a; border: 1px solid rgba(255,207,138,.45); border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.45); }

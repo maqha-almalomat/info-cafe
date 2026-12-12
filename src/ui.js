@@ -2,6 +2,7 @@
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 import { playStep, stopVoice } from './audio.js';
+import { VOICES, line } from './voices.js';
 import { cleanEmail } from './supabase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -655,7 +656,7 @@ export function createUI(backend, hooks) {
   const meName = () => { const m = backend.me(); return String((m && (m.pseudonym || m.name)) || '').trim(); };
   const stepText = i => WAITER_STEPS[i] || '';
   const stepGreeting = i => (i === 0 && meName() ? `أهلًا يا ${meName()} 👋` : '');
-  const menuText = () => (meName() ? `أهلًا يا ${meName()} ☕ تحب تعمل إيه؟` : 'أهلًا بيك ☕ تحب تعمل إيه؟');
+  const menuText = () => line('waiter', 'menu', { name: meName() || 'عضو' });
 
   const WAITER_STEPS = [
     'أهلًا بيك في مقهى المعلومات. أنا النادل، وهشرحلك المكان.',
@@ -679,21 +680,35 @@ export function createUI(backend, hooks) {
     { label: '🗣️ الدردشة العامة', tab: 'lounge' },
     { label: '🏆 الإنجاز', tab: 'rank' },
     { label: '🪪 بطاقتي', tab: 'card' },
+    { label: '🎩 المدير', act: 'manager' },
   ];
   let wMode = 'menu';
+  let wWho = 'waiter';      // مين اللي بيتكلم في الفقاعة: waiter / waitress / manager
+  let noteText = '';        // نص وضع الملاحظة (ترحيب النادلة مثلًا)
   let introStarted = false;
   let waiterStep = -1;
-  let wBubble = null, bubBody = null, bubRow = null;
+  let wBubble = null, bubBody = null, bubRow = null, bubWho = null;
   let greetName = '';   // آخر اسم ظهر في الترحيب — بنعيد الرسم لو الاسم المستعار وصل بعد كده
 
   function buildBubble() {
     if (wBubble) return wBubble;
+    bubWho = h('div', { class: 'bub-who' });
     bubBody = h('div', { class: 'bub-body' });
     bubRow = h('div', { class: 'bub-row' });
     wBubble = h('div', { class: 'waiter-bub', role: 'dialog', 'aria-live': 'polite' },
-      h('div', { class: 'bub-tail' }), bubBody, bubRow);
+      h('div', { class: 'bub-tail' }), bubWho, bubBody, bubRow);
     document.body.append(wBubble);
+    setWho(wWho);
     return wBubble;
+  }
+
+  // اسم المتكلم ولونه في الفقاعة، عشان تعرف مين اللي بيكلمك من غير ما تقرا النص
+  function setWho(who) {
+    wWho = VOICES[who] ? who : 'waiter';
+    if (!wBubble) return;
+    wBubble.classList.toggle('mgr', wWho === 'manager');
+    wBubble.classList.toggle('wtr', wWho === 'waitress');
+    if (bubWho) bubWho.textContent = VOICES[wWho].label;
   }
 
   function muteButton() {
@@ -706,15 +721,38 @@ export function createUI(backend, hooks) {
     if (!wBubble) return;
     if (wMode === 'ceremony') {
       bubBody.replaceChildren(h('p', { class: 'bub-text' }, ceremonyText()));
-      if (cerStep === 1) {
+      if (cerStep === 0) {
         bubRow.replaceChildren(
+          h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'مش دلوقتي'),
+          h('div', { class: 'bub-btns' }, muteButton(),
+            h('button', { class: 'btn small', onclick: () => ceremonySeat() }, 'تمام، وديني')));
+      } else if (cerStep === 2) {
+        bubRow.replaceChildren(
+          h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'مش دلوقتي'),
           h('div', { class: 'bub-btns' },
-            h('button', { class: 'btn small', onclick: () => { hooks.standUp?.(); pickMenu({ tab: 'order' }); } }, '📝 اطلب جديد'),
-            h('button', { class: 'btn small ghost', onclick: () => { hooks.standUp?.(); pickMenu({ tab: 'mine' }); } }, '📋 طلباتي'),
-            h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'مش دلوقتي')));
+            h('button', { class: 'btn small ghost', onclick: () => ceremonyGo('mine') }, '📋 طلباتي'),
+            h('button', { class: 'btn small', onclick: () => ceremonyGo('order') }, '📝 اطلب جديد')));
       } else {
         bubRow.replaceChildren(h('div', { class: 'bub-btns' }, muteButton()));
       }
+      return;
+    }
+    if (wMode === 'manager') {
+      const items = MGR_TOPICS.map(t => h('button', {
+        class: 'bub-item' + (mgrTopic === t.key ? ' sel' : ''),
+        onclick: () => { mgrTopic = t.key; renderBubble(); },
+      }, t.label));
+      bubBody.replaceChildren(
+        h('p', { class: 'bub-text' }, managerText()),
+        h('div', { class: 'bub-menu' }, ...items));
+      bubRow.replaceChildren(
+        h('button', { class: 'btn small ghost', onclick: () => showMenu() }, 'رجوع للنادل'),
+        h('div', { class: 'bub-btns' }, h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'إغلاق')));
+      return;
+    }
+    if (wMode === 'note') {
+      bubBody.replaceChildren(h('p', { class: 'bub-text' }, noteText));
+      bubRow.replaceChildren(h('div', { class: 'bub-btns' }, h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'تمام')));
       return;
     }
     if (wMode === 'menu') {
@@ -757,6 +795,7 @@ export function createUI(backend, hooks) {
   function pickMenu(item) {
     if (item.act === 'tour') { startSteps(); return; }
     if (item.act === 'ceremony') { startCeremony(); return; }
+    if (item.act === 'manager') { showManager(); return; }
     stopVoice();
     hooks.setWaiterTalking?.(false);
     hideBubble();
@@ -764,27 +803,39 @@ export function createUI(backend, hooks) {
     api.open(item.tab);
   }
 
-  function hideBubble() { if (wBubble) wBubble.classList.remove('show'); }
+  function hideBubble() {
+    if (!wBubble) return;
+    wBubble.classList.remove('show');
+    wBubble.classList.remove('pinned');
+  }
 
   function startSteps() {
     buildBubble();
+    setWho('waiter');
     greetName = meName();
     wMode = 'steps';
     introStarted = false;
     waiterStep = 0;
+    wBubble.classList.remove('pinned');
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
     hooks.focusWaiter?.();
     renderBubble();
   }
 
-  // ===== مراسم أول زيارة: النادل يمشي للعضو، يقعدّه على تربيزة، ويسأله =====
-  let cerStep = 0, cerTimer = null, cerTable = null;
+  // ===== مراسم أول زيارة: النادل يكلّم العضو من ورا البار، والكاميرا تقعّده على تربيزة =====
+  // 0 ترحيب من البار ← 1 الكاميرا تنزلق للتربيزة والقعدة ← 2 النادل يسأل عن الطلب ← 3 «مش دلوقتي»
+  const CER_KEY = 'info_cafe_ceremony_v1';   // '' = لسه، 'later' = قال مش دلوقتي، 'done' = خلصت
+  const cerState = () => { try { return localStorage.getItem(CER_KEY) || ''; } catch { return 'done'; } };
+  const setCerState = v => { try { localStorage.setItem(CER_KEY, v); } catch { /* التخزين غير متاح */ } };
+  let cerStep = 0, cerTimer = null, cerTable = null, cerReturn = null, cerReturned = false;
+
   function ceremonyText() {
     const who = meName();
-    if (cerStep === 0) return (who ? `لحظة يا ${who}، جاي لك.` : 'لحظة، جاي لك.');
-    if (cerStep === 1) return (who ? `اقعد هنا يا ${who}. عايز إيه؟` : 'اقعد هنا. عايز إيه؟');
-    return 'تحت أمرك. أنا هنا لو احتجتني.';
+    if (cerStep === 0) return line('waiter', who ? 'greetName' : 'greet', { name: who });
+    if (cerStep === 1) return line('waiter', 'ceremonyIntro');
+    if (cerStep === 2) return line('waiter', 'ceremonyAsk');
+    return line('waiter', 'later');
   }
   // نص لافتة الترابيزة: طلبه المفتوح، أو مهمته الحالية، أو فاضي
   function memberTableBadge() {
@@ -795,50 +846,161 @@ export function createUI(backend, hooks) {
     if (task) return 'مهمتك: ' + String(task.text || '').slice(0, 40);
     return '';
   }
-
+  function clearCerTimers() {
+    if (cerTimer) { clearTimeout(cerTimer); cerTimer = null; }
+  }
   function startCeremony() {
     buildBubble();
+    setWho('waiter');
     wMode = 'ceremony'; cerStep = 0;
-    if (cerTimer) { clearTimeout(cerTimer); cerTimer = null; }
+    clearCerTimers();
+    wBubble.classList.remove('pinned');
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
     hooks.focusWaiter?.();
     renderBubble();
-    const p = (hooks.playerPos && hooks.playerPos()) || { x: 0, z: 0 };
-    Promise.resolve(hooks.waiterWalkTo?.(p.x, p.z + 1.35)).then(() => {
-      const t = (hooks.nearestTable && hooks.nearestTable()) || 0;
-      hooks.seatAt?.(t);
-      hooks.onSeated?.(t);
-      cerTable = t;
+    // لو العضو ما داسش، نكمّل لوحدنا — المراسم ما تعلقش أبدًا
+    cerTimer = setTimeout(() => { if (wMode === 'ceremony' && cerStep === 0) ceremonySeat(); }, 5000);
+  }
+  // الكاميرا تنزلق للتربيزة، والعضو يقعد، وبعدها النادل يسأل
+  function ceremonySeat() {
+    if (wMode !== 'ceremony' || cerStep !== 0) return;
+    clearCerTimers();
+    cerStep = 1;
+    wBubble.classList.add('pinned');   // من هنا الفقاعة تثبت تحت الشاشة مش على راس النادل
+    renderBubble();
+    const t = (hooks.nearestTable && hooks.nearestTable()) || 0;
+    cerTable = t;
+    // لو المشهد لسه بيحمّل، بنحاول تاني لحد ما يبقى جاهز (وبعدها بنكمّل بأي حال)
+    const trySeat = (left) => {
+      const p = hooks.seatAt?.(t);
+      if (p === undefined && left > 0) return new Promise(r => setTimeout(r, 700)).then(() => trySeat(left - 1));
+      return Promise.resolve(p);
+    };
+    const moved = trySeat(4);
+    const safety = new Promise(r => setTimeout(r, 4000));
+    Promise.race([moved, safety]).then(() => {
+      if (wMode !== 'ceremony' || cerStep !== 1) return;
       hooks.setTableBadge?.(t, memberTableBadge());
-      const spot = (hooks.waiterSpotAtTable && hooks.waiterSpotAtTable(t)) || { x: 0, z: 0 };
-      return Promise.resolve(hooks.waiterWalkTo?.(spot.x, spot.z)).then(() => { cerStep = 1; renderBubble(); });
-    }).catch(() => { cerStep = 1; renderBubble(); });
+      cerStep = 2; renderBubble();
+    }).catch(() => { if (cerStep === 1) { cerStep = 2; renderBubble(); } });
+  }
+  function ceremonyGo(tabId) {
+    setCerState('done');
+    clearCerTimers();
+    stopVoice();
+    hooks.setWaiterTalking?.(false);
+    hideBubble();
+    hooks.nav?.(true);
+    api.open(tabId);
   }
   function ceremonyNotNow() {
-    hooks.waiterGoHome?.();
-    hooks.standUp?.();
+    clearCerTimers();
     if (cerTable != null) { hooks.setTableBadge?.(cerTable, ''); cerTable = null; }
-    cerStep = 2; renderBubble();
+    hooks.standUp?.();
+    wBubble.classList.remove('pinned');
+    wMode = 'ceremony'; cerStep = 3;
+    renderBubble();
     hooks.setWaiterTalking?.(false);
-    if (cerTimer) clearTimeout(cerTimer);
-    cerTimer = setTimeout(() => { hideBubble(); cerTimer = null; }, 2400);
+    cerTimer = setTimeout(() => { hideBubble(); cerTimer = null; }, 2800);
+    if (cerReturned) { setCerState('done'); return; }   // قالها تاني: بنبطّل نسأل
+    setCerState('later');
+    // النادل يرجع يسأل تاني بعد شوية لو العضو لسه في القاعة ومافتحش حاجة
+    if (cerReturn) clearTimeout(cerReturn);
+    cerReturn = setTimeout(() => { cerReturn = null; ceremonyReturn(); }, 90000);
+  }
+  // رجوع النادل بعد «مش دلوقتي» — سؤال هادي، مرة واحدة بس
+  function ceremonyReturn() {
+    if (!backend.me() || api.isOpen()) return;
+    if (wBubble && wBubble.classList.contains('show') && wMode !== 'note') return;
+    buildBubble();
+    setWho('waiter');
+    wMode = 'ceremony'; cerStep = 2; cerReturned = true;
+    wBubble.classList.add('show', 'pinned');
+    hooks.setWaiterTalking?.(true);
+    renderBubble();
+  }
+
+  // ===== المدير: النقاط والرهانات والهوية والمهام السرية =====
+  let mgrTopic = '';
+  const MGR_TOPICS = [
+    { key: 'points', label: '💰 النقاط' },
+    { key: 'bets', label: '⚖️ الرهانات' },
+    { key: 'identity', label: '🪪 الهوية' },
+    { key: 'secretTask', label: '🔒 مهمة سرية' },
+  ];
+  function showManager() {
+    buildBubble();
+    setWho('manager');
+    wMode = 'manager'; mgrTopic = '';
+    wBubble.classList.remove('pinned');
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    hooks.focusManager?.();
+    renderBubble();
+  }
+  // كل بند بيجاوب بصوت المدير نفسه. اللي لسه مش مبني بيقول إنه مش مبني بكلامه هو،
+  // مش برسالة عامة — وده اللي اتفقنا عليه.
+  function managerText() {
+    const alias = meName() || '—';
+    if (mgrTopic === 'points') return line('manager', 'pointsBalance', { n: backend.points() }) + ' ' + line('manager', 'points');
+    if (mgrTopic === 'bets') return line('manager', 'bets') + ' ' + line('manager', 'notReady');
+    if (mgrTopic === 'identity') return line('manager', 'identityNow', { p: alias }) + ' ' + line('manager', 'notReady');
+    if (mgrTopic === 'secretTask') return line('manager', 'secretTask') + ' ' + line('manager', 'notReady');
+    return line('manager', 'greet') + ' ' + line('manager', 'accountability');
+  }
+
+  // النادلة: ترحيب و«آخر مرة» لما العضو يرجع بعد ما المراسم خلصت
+  let noteTimer = null;
+  function waitressGreeting() {
+    const v = (backend.view && backend.view()) || {};
+    const last = (v.mine || []).find(r => r && r.text);
+    buildBubble();
+    setWho('waitress');
+    wMode = 'note';
+    noteText = line('waitress', 'greet') + ' ' + (last
+      ? line('waitress', 'reminderLast', { last: String(last.text).slice(0, 40) })
+      : line('waitress', 'followUp'));
+    wBubble.classList.remove('pinned');
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    renderBubble();
+    if (noteTimer) clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { noteTimer = null; if (wMode === 'note') hideBubble(); }, 9000);
   }
 
   function showMenu() {
     buildBubble();
+    setWho('waiter');
     wMode = 'menu';
+    wBubble.classList.remove('pinned');
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
     hooks.focusWaiter?.();
     renderBubble();
   }
 
-  function startWaiterIntro() { if (introSeen()) showMenu(); else startSteps(); }
+  // أول زيارة: المراسم. بعدها: النادلة ترحّب. زر ☕ بيفتح المنيو على طول.
+  function startWaiterIntro() {
+    const st = cerState();
+    if (!st) { whenReady(startCeremony); return; }
+    if (st === 'later') { whenReady(ceremonyReturn); return; }
+    whenReady(waitressGreeting);
+  }
+  // الفقاعة بتلزق في راس اللي بيتكلم، فلازم المشهد يكون جاهز الأول — بنستنى شوية وبعدها بنكمّل برضه
+  function whenReady(fn, left = 14) {
+    if (!hooks.worldReady || hooks.worldReady() || left <= 0) { fn(); return; }
+    setTimeout(() => whenReady(fn, left - 1), 500);
+  }
 
   // بتتنادى كل فريم من main.js عشان الفقاعة تفضل ملزوقة في راس النادل
   function tickWaiter(anchor) {
-    if (!wBubble || !wBubble.classList.contains('show') || !anchor) return;
+    if (!wBubble || !wBubble.classList.contains('show')) return;
+    // الفقاعة المثبتة تحت الشاشة مش محتاجة أنشور، ومكانها ثابت مهما اتحركت الكاميرا
+    if (wBubble.classList.contains('pinned')) return;
+    const a2 = (hooks.anchorFor ? hooks.anchorFor(wWho) : null) || anchor;
+    if (!a2) return;
+    anchor = a2;
     // الاسم المستعار ممكن يوصل من الخادم بعد ما الفقاعة ظهرت — نحدّث الترحيب أول ما يوصل
     if (wMode === 'steps' && waiterStep <= 0) {
       const n = meName();

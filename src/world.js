@@ -311,6 +311,7 @@ export function createWorld(container, opts = {}) {
 
   // مجسم ثابت (بدون هيكل عظمي) — زي نادل Mint: بيقف مكانه وحركته بالكود
   const statics = [];
+  const staff = { waiter: null, waitress: null, manager: null };   // مراجع الطقم الثابت (للأنشور والكاميرا)
   function makeStatic(modelName, x, z, yaw, tint) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -348,10 +349,16 @@ export function createWorld(container, opts = {}) {
     { model: 'waiter', x: -3.5, z: -2.25, yaw: 0 },
     { model: 'mint-waitress-a', x: 3.5, z: -2.25, yaw: 0 },
   ];
-  if (!opts.noFrontStaff) for (const f of frontStaff) makeStatic(f.model, f.x, f.z, f.yaw || 0, f.tint === undefined ? 0xf2e4d2 : f.tint);
+  if (!opts.noFrontStaff) frontStaff.forEach((f, i) => {
+    const st = makeStatic(f.model, f.x, f.z, f.yaw || 0, f.tint === undefined ? 0xf2e4d2 : f.tint);
+    if (i === 0) staff.waiter = st; else if (i === 1) staff.waitress = st;
+  });
   // ورا البار: واحد من نفس العيلة بدون صينية
   const barStaff = opts.barStaff || [{ model: 'manager', x: 0.35, z: -4.25, yaw: 0 }];
-  if (!opts.noBarStaff) for (const b of barStaff) makeStatic(b.model, b.x, b.z, b.yaw || 0, b.tint === undefined ? 0xf2e4d2 : b.tint);
+  if (!opts.noBarStaff) barStaff.forEach((b, i) => {
+    const st = makeStatic(b.model, b.x, b.z, b.yaw || 0, b.tint === undefined ? 0xf2e4d2 : b.tint);
+    if (i === 0) staff.manager = st;
+  });
 
   // لافتات نصية (للمقارنات والصور التوضيحية)
   for (const L of opts.extraLabels || []) {
@@ -360,7 +367,7 @@ export function createWorld(container, opts = {}) {
     sp.position.set(L.x, L.y === undefined ? 0.3 : L.y, L.z);
     scene.add(sp);
   }
-  serve.group.add(tag);   // لافتة «النادل» فوق النادلة
+  (staff.waiter ? staff.waiter.group : serve.group).add(tag);   // لافتة «النادل» فوق النادل نفسه
 
   // واجهة النادل الأساسي (النادلة) — هي اللي ui.js وmain.js بيتكلموا معاها
   const waiterWalkTo = (x, z) => serve.walkTo(x, z);
@@ -425,6 +432,8 @@ export function createWorld(container, opts = {}) {
     for (const [tx, tz] of TABLES) { let dx = player.x - tx, dz = player.z - tz, dist = Math.hypot(dx, dz); const min = 1.25; if (dist < min) { if (!dist) { dx = 1; dz = 0; dist = 1; } player.x = tx + dx / dist * min; player.z = tz + dz / dist * min; } }
     for (const b of blockers) { let dx = player.x - b.x, dz = player.z - b.z, dist = Math.hypot(dx, dz); if (dist < b.r) { if (!dist) { dx = 1; dz = 0; dist = 1; } player.x = b.x + dx / dist * b.r; player.z = b.z + dz / dist * b.r; } }
   };
+  // حدود القاعة بس (من غير عوائق) — للانزلاق وقت ما الكاميرا رايحة للكرسي
+  const clampRoom = () => { player.x = Math.max(-7.0, Math.min(7.0, player.x)); player.z = Math.max(-2.4, Math.min(6.4, player.z)); };
   function move(forward, strafe, dt, speed = 3.2) {
     if (forward || strafe) camGlide = null;
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
@@ -445,19 +454,35 @@ export function createWorld(container, opts = {}) {
   function resize() { const W = container.clientWidth || innerWidth, H = container.clientHeight || innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.fov = W / H < 1 ? 94 : 72; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize);
 
-  // موضع راس النادل على الشاشة (عشان فقاعة الكلام تقف جنبه) + حالة الكلام
+  // موضع راس أي حد من الطقم على الشاشة (عشان فقاعة الكلام تقف جنبه) + حالة الكلام
   let talking = false, talkT = 0;
   const anchorV = new THREE.Vector3();
-  function waiterAnchor() {
-    anchorV.set(serve.group.position.x, 2.02, serve.group.position.z).project(camera);
+  function headOf(which) {
+    const st = staff[which];
+    const g = st && st.group ? st.group : serve.group;
+    return { x: g.position.x, y: which === 'manager' ? 2.0 : 1.95, z: g.position.z };
+  }
+  function staffAnchor(which = 'waiter') {
+    const p = headOf(which);
+    anchorV.set(p.x, p.y, p.z).project(camera);
     const W = container.clientWidth || innerWidth, H = container.clientHeight || innerHeight;
     return { x: (anchorV.x * 0.5 + 0.5) * W, y: (-anchorV.y * 0.5 + 0.5) * H, visible: anchorV.z < 1 && Math.abs(anchorV.x) < 1.4 };
   }
+  const waiterAnchor = () => staffAnchor('waiter');
   function setWaiterTalking(on) { talking = !!on; talkT = 0; }
 
   let t = 0;
-  // لما النادل يبدأ يشرح، الكاميرا تقرب منه بهدوء بدل ما يفضل بعيد في نص القاعة
-  function focusWaiter() { camGlide = { x: 0, z: 1.25, yaw: 0, pitch: -0.03 }; }
+  // وقفة كاميرا: نقف على مسافة من الهدف ونبص له، جوّه حدود المشي
+  function faceSpot(tx, tz, dist = 1.7, pitch = -0.04) {
+    const dx = player.x - tx, dz = player.z - tz, d = Math.hypot(dx, dz) || 1;
+    const px = Math.max(-6.9, Math.min(6.9, tx + (dx / d) * dist));
+    const pz = Math.max(-2.35, Math.min(6.3, tz + (dz / d) * dist));
+    return { x: px, z: pz, yaw: Math.atan2(-(tx - px), -(tz - pz)), pitch };
+  }
+  // لما حد من الطقم يبدأ يتكلم، الكاميرا تقرب منه بهدوء بدل ما يفضل بعيد في نص القاعة
+  function focusStaff(which = 'waiter') { const p = headOf(which); camGlide = faceSpot(p.x, p.z, which === 'manager' ? 2.0 : 1.75); }
+  const focusWaiter = () => focusStaff('waiter');
+  const focusManager = () => focusStaff('manager');
   function glide(dt) {
     if (!camGlide) return;
     const k = Math.min(1, dt * 2.6);
@@ -468,10 +493,12 @@ export function createWorld(container, opts = {}) {
     player.pitch += (camGlide.pitch - player.pitch) * k;
     if (Math.hypot(camGlide.x - player.x, camGlide.z - player.z) < 0.05 && Math.abs(dy) < 0.02) {
       player.x = camGlide.x; player.z = camGlide.z; player.pitch = camGlide.pitch;
-      if (camGlide.seatOnArrive) seated = true;
+      const done = camGlide;
+      if (done.seatOnArrive) seated = true;
       camGlide = null;
+      if (done.res) done.res();   // المراسم بتستنى الإشعار ده عشان تكمّل
     }
-    clamp();
+    clampRoom();   // أثناء الانزلاق بنمنع الحدود بس، مش العوائق — وإلا الكرسي نفسه يطرد الكاميرا
   }
 
   // ===== القعدة على التربيزة =====
@@ -494,9 +521,9 @@ export function createWorld(container, opts = {}) {
     }
     const sx = tx + Math.cos(a) * SEAT_R, sz = tz + Math.sin(a) * SEAT_R;
     const syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;   // بيبص ناحية التربيزة
-    // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل
-    camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.12, seatOnArrive: true };
-    return { x: tx, z: tz };
+    // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
+    // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
+    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.12, seatOnArrive: true, res }; });
   }
   const standUp = () => { seated = false; };
   const isSeated = () => seated;
@@ -591,7 +618,7 @@ export function createWorld(container, opts = {}) {
   }
   setQuality(LITE ? 'low' : 'medium');
   return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE,
-    waiterAnchor, setWaiterTalking, focusWaiter,
+    waiterAnchor, staffAnchor, setWaiterTalking, focusWaiter, focusManager, staff,
     waiterWalkTo, waiterGoHome, waiterFaceTo, waiterPos, waiterPost: WAITER_POST,
     isRigged: () => !!(serve.model && serve.model.userData.rigged),
     waitersReady: () => !!(serve.ready || !serve.model) && statics.every(x => x.ready),

@@ -1,13 +1,13 @@
 // service worker بسيط: بيخلي الموقع يتثبت كتطبيق ويفتح لو النت فصل.
 // سياسة التخزين: «الشبكة الأول» لكل حاجة من نفس الموقع، والكاش بديل لو النت قطع.
 // كده أي تحديث بننشره بيوصل فورًا وما بنخدمش نسخة قديمة. طلبات Supabase ما بتتخزنش خالص.
-const VERSION = 'info-cafe-v4';
+const VERSION = 'info-cafe-v5';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'src/boot.js', 'src/config.js', 'src/domain.js', 'src/main.js', 'src/media.js',
   'src/store.js', 'src/supabase.js', 'src/three.js', 'src/ui.js', 'src/world.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
-  'src/audio.js',
+  'src/audio.js', 'src/voices.js',
   'audio/waiter-1.mp3',   // الباقي بيتحمّل عند الطلب
 ];
 
