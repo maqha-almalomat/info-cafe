@@ -549,11 +549,11 @@ export function createWorld(container, opts = {}) {
     let dy = yawBar - syaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     // لفّة صغيرة ناحية البار بس — كفاية إن اللي في القاعة يبان، ومش كفاية
     // تطلّع التربيزة بره الكادر (الكادر في البورتريه ضيق)
-    syaw += dy * 0.22;
+    syaw += dy * 0.34;
     // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
     // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
     // القعدة: نبص على التربيزة وعلى اللي قدامنا في مستوى العين — مش على السقف
-    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.28, seatOnArrive: true, res }; });
+    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.36, seatOnArrive: true, res }; });
   }
   const standUp = () => { seated = false; };
   const isSeated = () => seated;
