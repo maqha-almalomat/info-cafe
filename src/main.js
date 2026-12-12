@@ -75,11 +75,20 @@ stage.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.i
 const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
 stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
 
-// أزرار الحركة للموبايل
+// أزرار الحركة للموبايل (الضغط المطول ميحددش نص ولا يفتح قائمة المتصفح)
 for (const [id, f, s] of [['mFwd', 1, 0], ['mBack', -1, 0], ['mLeft', 0, -1], ['mRight', 0, 1]]) {
   const b = $(id); const on = e => { e.preventDefault(); touch.f = f; touch.s = s; }; const off = () => { touch.f = 0; touch.s = 0; };
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+  b.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  b.addEventListener('selectstart', e => e.preventDefault());
 }
+// أي قائمة ضغط مطول على المسرح أو الأزرار تتقفل
+addEventListener('contextmenu', e => { if (e.target.closest('#stage, #mobile, #hud, button, .waiter-bub')) e.preventDefault(); });
+stage.addEventListener('selectstart', e => e.preventDefault());
+
+// قائمة التفاصيل في الشريط العلوي (الموبايل)
+$('hudMoreBtn').addEventListener('click', e => { e.stopPropagation(); $('hudMore').classList.toggle('open'); });
+addEventListener('click', e => { if (!e.target.closest('#hudMore, #hudMoreBtn')) $('hudMore').classList.remove('open'); });
 
 let last = performance.now();
 function loop(now) {
