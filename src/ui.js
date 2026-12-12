@@ -182,7 +182,7 @@ export function createUI(backend, hooks) {
       signup ? code : null,
       go,
       !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
-      signup ? h('p', { class: 'hint' }, 'الاسم الحقيقي ما حدش يشوفه غير رئيس المجلس. الاسم المستعار هو اللي بيظهر لأعضاء المقهى.') : null,
+      signup ? h('p', { class: 'hint' }, 'الاسم المستعار هو اللي بيظهر لأعضاء المقهى. اختاره زي ما تحب.') : null,
       first && signup ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
       h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.')));
   }
@@ -304,7 +304,7 @@ export function createUI(backend, hooks) {
           h('div', {}, h('b', {}, '💬 الدردشة عبر النادل'), chat.head)),
         chat.list,
         h('div', { class: 'chatinput' }, input, h('button', { class: 'btn small', onclick: () => sendChat() }, 'إرسال')),
-        h('p', { class: 'hint' }, 'الكلام هنا بينك وبين الطرف التاني بالأسماء المستعارة. الاسم الحقيقي ما حدش يشوفه غير رئيس المجلس.'));
+        h('p', { class: 'hint' }, 'الكلام هنا بينك وبين الطرف التاني بالأسماء المستعارة بس.'));
       el.body.replaceChildren(chat.node);
     }
     chat.head.textContent = (chat.other ? 'مع ' + chat.other : '') + (chat.open ? '' : ' • الدردشة مقفولة');
@@ -638,17 +638,16 @@ export function createUI(backend, hooks) {
 
   // اسم العضو المستعار من البروفايل؛ لو لسه مفيش، صيغة عامة
   const meName = () => { const m = backend.me(); return String((m && (m.pseudonym || m.name)) || '').trim(); };
-  const stepText = i => (i === 0
-    ? (meName() ? `أهلًا يا ${meName()}، أنا النادل، وهشرحلك المكان في دقيقة.` : 'أهلًا بيك، أنا النادل، وهشرحلك المكان في دقيقة.')
-    : WAITER_STEPS[i]);
+  const stepText = i => WAITER_STEPS[i] || '';
+  const stepGreeting = i => (i === 0 && meName() ? `أهلًا يا ${meName()} 👋` : '');
   const menuText = () => (meName() ? `أهلًا يا ${meName()} ☕ تحب تعمل إيه؟` : 'أهلًا بيك ☕ تحب تعمل إيه؟');
 
   const WAITER_STEPS = [
-    '',
+    'أهلًا بيك في مقهى المعلومات. أنا النادل، وهشرحلك المكان.',
     'هنا اللي يعرف حاجة، بيساعد اللي محتاجها. تسأل سؤال، وتحجز عليه نقاط، وأول واحد يجيب الإجابة الصح، ياخد النقاط.',
     'ولو معاك معلومة حد محتاجها، خد مهمة من اللوحة، جهّز الإجابة، ولما صاحب السؤال يقبلها، النقاط تبقى لك.',
-    'مفيش أسماء حقيقية هنا. كل واحد باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين.',
-    'وإنت بتبدأ من صفر. خد مهمة صغيرة، خد خمس نقاط، وبعدها تقدر تطلب. اتفضل، المكان مكانك.',
+    'مفيش أسماء حقيقية هنا. كل واحد باسم مستعار، وإنت اللي تختار اسمك.',
+    'وإنت بتبدأ من صفر: خد مهمة صغيرة، خد خمس نقاط، وبعدها تقدر تطلب. ولو حصل خلاف بين اتنين، بيتحل قدام مجلس المقهى.',
   ];
   const MUTE_KEY = 'info_cafe_mute_v1';
   const isMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
@@ -701,9 +700,11 @@ export function createUI(backend, hooks) {
     const dots = h('div', { class: 'bub-dots' }, ...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
     const next = h('button', { class: 'btn small', onclick: () => onBubbleNext() },
       !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي'));
-    bubBody.replaceChildren(h('p', { class: 'bub-text' }, stepText(waiterStep) || ''));
-    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(),
-      h('button', { class: 'btn small ghost', onclick: () => { markIntroSeen(); stopVoice(); showMenu(); } }, 'تخطّي'), next));
+    const greet = stepGreeting(waiterStep);
+    bubBody.replaceChildren(
+      ...(greet ? [h('p', { class: 'bub-hi' }, greet)] : []),
+      h('p', { class: 'bub-text' }, stepText(waiterStep)));
+    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(), next));
   }
 
   // أول دوسة من اللاعب = إذن المتصفح لتشغيل الصوت. بنشغّل صوت الخطوة الحالية،
