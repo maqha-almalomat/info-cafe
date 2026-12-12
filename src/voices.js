@@ -81,6 +81,18 @@ export const VOICES = {
         'آخر مرة طلبت {last}، تحب تكرّرها؟',
         'فاكر {last}؟ تحب نعملها تاني؟',
       ],
+      bets: [
+        'الرهان بينكم، وأنا الشاهدة على الكلمة.',
+        'اتفقوا على الشرط الأول، وبعدها اتحدّوا.',
+      ],
+      privateChat: [
+        'الخاص عندي محفوظ، محدش بيشوفه غير أصحابه.',
+        'الكلام الجانبي يبقى جانبي، وده وعد مني.',
+      ],
+      oneToOne: [
+        'لو عايز تقعد مع حد لوحده، قولي وأنا أرتّبها.',
+        'الجلسة الفردية بطلب، وأنا اللي بوصّله.',
+      ],
       followUp: [
         'شغلك ماشي إزاي اليومين دول؟',
         'فيه حاجة في شغلك محتاجة مساعدة؟',
@@ -124,6 +136,14 @@ export const VOICES = {
       bets: [
         'الرهان عقد. اقرأ شروطه قبل التوقيع.',
         'من يخسر الرهان يتحمّل نتيجته.',
+      ],
+      privateChat: [
+        'الخاص يبقى خاصًا. لا يُقرأ إلا لأصحابه.',
+        'بينك وبين من تختار، ولا أحد بينكما.',
+      ],
+      oneToOne: [
+        'من يطلب جلسة خاصة يجلس، ولا يُقاطع.',
+        'اطلب، وسأوصّل الطلب لصاحبه.',
       ],
       identity: [
         'هويتك محفوظة. لا أحد يراها غير رئيس المجلس.',
@@ -182,6 +202,9 @@ export const MENUS = {
     { key: 'card', label: '🪪 بطاقتي', tab: 'card', ready: true },
     { key: 'tour', label: '📖 اشرحلي المكان', act: 'tour', ready: true },
     { key: 'ceremony', label: '🎬 عيد المراسم', act: 'ceremony', ready: true },
+    { key: 'bets', label: '⚖️ الرهانات', line: 'bets', ready: false },
+    { key: 'privateChat', label: '🔒 دردشة خاصة', line: 'privateChat', ready: false },
+    { key: 'oneToOne', label: '🤝 جلسة فردية', line: 'oneToOne', ready: false },
     { key: 'manager', label: '🎩 كلّم ' + 'كمال', act: 'manager', ready: true },
   ],
   waitress: [
@@ -189,10 +212,13 @@ export const MENUS = {
     { key: 'lastOrder', label: '📋 آخر طلب ليّا', tab: 'mine', ready: true },
     { key: 'reminder', label: '🔁 فكّرني بآخر مرة', line: 'reminderLast', ready: true },
     { key: 'follow', label: '💬 تطمّن عليّا', line: 'followUp', ready: true },
+    { key: 'bets', label: '⚖️ الرهانات', line: 'bets', ready: false },
+    { key: 'privateChat', label: '🔒 دردشة خاصة', line: 'privateChat', ready: false },
+    { key: 'oneToOne', label: '🤝 جلسة فردية', line: 'oneToOne', ready: false },
   ],
+  // كمال: النقاط والهوية والمهمة السرية بس — مفيش رهانات ولا دردشة عنده
   manager: [
     { key: 'points', label: '💰 النقاط', line: 'pointsBalance', ready: true },
-    { key: 'bets', label: '⚖️ الرهانات', line: 'bets', ready: false },
     { key: 'identity', label: '🪪 الهوية', line: 'identityNow', ready: false },
     { key: 'secretTask', label: '🔒 مهمة سرية', line: 'secretTask', ready: false },
   ],
