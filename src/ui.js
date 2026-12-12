@@ -809,6 +809,9 @@ export function createUI(backend, hooks) {
     if (!wBubble) return;
     wBubble.classList.remove('show');
     wBubble.classList.remove('pinned');
+    // مهم: زر «تكلّم مع …» بيتخفي طول ما الفقاعة شغالة، فلازم يرجع يبان
+    // أول ما الفقاعة تقفل — بأي طريقة (زر إغلاق، مؤقّت، أو اختيار قسم).
+    hooks.setWaiterTalking?.(false);
   }
 
   function startSteps() {
