@@ -1001,6 +1001,11 @@ export function createUI(backend, hooks) {
     const a2 = (hooks.anchorFor ? hooks.anchorFor(wWho) : null) || anchor;
     if (!a2) return;
     anchor = a2;
+    // لو اللي بيتكلم برّه الشاشة: الشرح والترحيب بيستخبوا (زي الأول)،
+    // لكن المنيو والمدير والمراسم ما يختفوش — يقفوا تحت الشاشة بدل ما يغيبوا.
+    const off = !a2.visible;
+    wBubble.classList.toggle('behind', off && (wMode === 'steps' || wMode === 'note'));
+    wBubble.classList.toggle('float', off && wMode !== 'steps' && wMode !== 'note');
     // الاسم المستعار ممكن يوصل من الخادم بعد ما الفقاعة ظهرت — نحدّث الترحيب أول ما يوصل
     if (wMode === 'steps' && waiterStep <= 0) {
       const n = meName();

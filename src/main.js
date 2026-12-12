@@ -4,7 +4,7 @@ import { createUI } from './ui.js';
 
 const $ = id => document.getElementById(id);
 let storage = null; try { storage = window.localStorage; storage.getItem('x'); } catch { storage = null; }
-const backend = createBackend(storage, /[?&]demo=1/.test(location.search) ? { url: '', anonKey: '' } : {});   // LOCAL-TEST-ONLY
+const backend = createBackend(storage);
 // الوضع الخفيف: اختيار المستخدم، أو تلقائيًا لو الشبكة ضعيفة/موفّر بيانات
 const LITE_KEY = 'info_cafe_lite_v1';
 let lite = false; try { lite = localStorage.getItem(LITE_KEY) === '1'; } catch { /* التخزين غير متاح */ }

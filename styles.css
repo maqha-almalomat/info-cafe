@@ -159,13 +159,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 #use.bub-hidden, #tip.bub-hidden { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .waiter-bub.behind { opacity: 0; pointer-events: none; }
 /* الفقاعة المثبتة: بتقف تحت الشاشة بعد ما الكاميرا تسيب البار (وقت المراسم) */
-.waiter-bub.pinned {
+.waiter-bub.pinned, .waiter-bub.float {
   left: 50%; top: auto; right: auto;
   bottom: calc(16px + env(safe-area-inset-bottom));
   width: min(420px, 92vw);
   transform: translate(-50%, 0) !important;
 }
-.waiter-bub.pinned .bub-tail { display: none; }
+.waiter-bub.pinned .bub-tail, .waiter-bub.float .bub-tail { display: none; }
 /* اسم المتكلم: لكل واحد لونه، عشان تعرف مين بيكلمك */
 .bub-who { font-size: 12.5px; font-weight: 700; letter-spacing: .2px; color: #ffcf8a; margin: 0 0 6px; }
 .waiter-bub.wtr .bub-who { color: #9fe6c4; }

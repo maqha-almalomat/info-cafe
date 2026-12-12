@@ -480,7 +480,7 @@ export function createWorld(container, opts = {}) {
     return { x: px, z: pz, yaw: Math.atan2(-(tx - px), -(tz - pz)), pitch };
   }
   // لما حد من الطقم يبدأ يتكلم، الكاميرا تقرب منه بهدوء بدل ما يفضل بعيد في نص القاعة
-  function focusStaff(which = 'waiter') { const p = headOf(which); camGlide = faceSpot(p.x, p.z, which === 'manager' ? 2.0 : 1.75); }
+  function focusStaff(which = 'waiter') { const p = headOf(which); camGlide = faceSpot(p.x, p.z, which === 'manager' ? 2.2 : 2.6, -0.02); }
   const focusWaiter = () => focusStaff('waiter');
   const focusManager = () => focusStaff('manager');
   function glide(dt) {
