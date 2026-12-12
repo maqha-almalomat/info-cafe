@@ -935,7 +935,16 @@ export function createUI(backend, hooks) {
   // الكاميرا بتقف على نقطة ثابتة في أرض القاعة وتبص على اللي بيتكلم —
   // مش من مكان اللاعب، عشان ما تروحش جوه البار أو حيطة
   const TOUR_FROM = { x: 0, z: 1.6 };
-  const tourFocus = who => { if (hooks.focusStaffAt) hooks.focusStaffAt(who, TOUR_FROM); else hooks.focusStaff?.(who); };
+  // سالم: بنرجّعه لمكانه وبنسحب نفس وقفة الترحيب اللي بتظبطه (من نفس نقطة البداية)
+  const GREET_FROM = { x: 0, z: 6 };
+  const tourFocus = who => {
+    if (who === 'waiter') {
+      hooks.waiterGoHome?.();
+      setTimeout(() => { if (wMode === 'tour' && tourWho() === 'waiter') hooks.focusStaffAt?.('waiter', GREET_FROM); }, 1000);
+      return;
+    }
+    if (hooks.focusStaffAt) hooks.focusStaffAt(who, TOUR_FROM); else hooks.focusStaff?.(who);
+  };
   function guideInvite() {
     if (api.isOpen()) return;
     buildBubble();
@@ -966,7 +975,7 @@ export function createUI(backend, hooks) {
       setWho(who);
       tourFocus(who);
       // كاميرا تانية بعد لحظة: لو الانزلاق الأول اتلغى أو اتعوق بحاجة في القاعة
-      setTimeout(() => { if (wMode === 'tour' && tourWho() === who) tourFocus(who); }, 900);
+      if (who !== 'waiter') setTimeout(() => { if (wMode === 'tour' && tourWho() === who) tourFocus(who); }, 900);
     }
     renderBubble();
   }
