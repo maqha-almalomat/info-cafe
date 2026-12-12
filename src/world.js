@@ -467,7 +467,9 @@ export function createWorld(container, opts = {}) {
     player.yaw += dy * k;
     player.pitch += (camGlide.pitch - player.pitch) * k;
     if (Math.hypot(camGlide.x - player.x, camGlide.z - player.z) < 0.05 && Math.abs(dy) < 0.02) {
-      player.x = camGlide.x; player.z = camGlide.z; player.pitch = camGlide.pitch; camGlide = null;
+      player.x = camGlide.x; player.z = camGlide.z; player.pitch = camGlide.pitch;
+      if (camGlide.seatOnArrive) seated = true;
+      camGlide = null;
     }
     clamp();
   }
@@ -490,12 +492,10 @@ export function createWorld(container, opts = {}) {
       const d = Math.hypot(cx - player.x, cz - player.z);
       if (d < bd) { bd = d; a = ang; }
     }
-    player.x = tx + Math.cos(a) * SEAT_R;
-    player.z = tz + Math.sin(a) * SEAT_R;
-    player.yaw = Math.atan2(tx - player.x, tz - player.z) + Math.PI;   // بيبص ناحية التربيزة
-    player.pitch = -0.12;
-    camGlide = null;
-    seated = true;
+    const sx = tx + Math.cos(a) * SEAT_R, sz = tz + Math.sin(a) * SEAT_R;
+    const syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;   // بيبص ناحية التربيزة
+    // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل
+    camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.12, seatOnArrive: true };
     return { x: tx, z: tz };
   }
   const standUp = () => { seated = false; };
