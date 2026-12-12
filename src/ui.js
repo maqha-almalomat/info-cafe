@@ -760,8 +760,10 @@ export function createUI(backend, hooks) {
   function tickWaiter(anchor) {
     if (!wBubble || !wBubble.classList.contains('show') || !anchor) return;
     const W = innerWidth, H = innerHeight;
-    const x = Math.max(150, Math.min(W - 150, anchor.x));
-    const y = Math.max(120, Math.min(H - 40, anchor.y));
+    const halfW = Math.min(180, W * 0.39);
+    const x = Math.max(halfW + 6, Math.min(W - halfW - 6, anchor.x));
+    const bh = wBubble.offsetHeight || 200;   // الفقاعة تقف كاملة على الشاشة، حتى لو طويلة على الموبايل
+    const y = Math.max(bh + 10, Math.min(H - 40, anchor.y));
     wBubble.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
     wBubble.classList.toggle('behind', !anchor.visible);
   }

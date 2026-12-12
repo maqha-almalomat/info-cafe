@@ -164,7 +164,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .bub-item { background: rgba(255,207,138,.08); border: 1px solid rgba(255,207,138,.35); color: #f3e6d6; border-radius: 12px; padding: 11px 10px; font: inherit; font-size: 14px; text-align: center; cursor: pointer; }
 .bub-item:active { background: rgba(255,207,138,.2); }
 .bub-note { font-size: 12px; opacity: .8; max-width: 60%; }
-@media (max-width: 480px) { .bub-menu { grid-template-columns: 1fr; } .bub-body { max-height: 52vh; } }
+@media (max-width: 480px) { .bub-menu { grid-template-columns: 1fr; } .bub-body { max-height: 46vh; } .waiter-bub { width: min(360px, 92vw); padding: 10px 12px; } }
 .bub-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .bub-dots { display: flex; gap: 5px; }
 .bub-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 207, 138, .3); display: block; }
