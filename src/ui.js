@@ -935,14 +935,10 @@ export function createUI(backend, hooks) {
   // الكاميرا بتقف على نقطة ثابتة في أرض القاعة وتبص على اللي بيتكلم —
   // مش من مكان اللاعب، عشان ما تروحش جوه البار أو حيطة
   const TOUR_FROM = { x: 0, z: 1.6 };
-  // سالم: بنرجّعه لمكانه وبنسحب نفس وقفة الترحيب اللي بتظبطه (من نفس نقطة البداية)
-  const GREET_FROM = { x: 0, z: 6 };
   const tourFocus = who => {
-    if (who === 'waiter') {
-      // نفس وقفة الترحيب (من نقطة بداية القاعة) على مكانه الحالي — من غير ما نحرّكه
-      hooks.focusStaffAt?.('waiter', GREET_FROM);
-      return;
-    }
+    // خطوة سالم: الكاميرا بتفضل مكانها (وقفة نور) — مش بنحاول نلفّها ناحيته،
+    // لأن مكانه بعد المراسم مش مضمون. اسمه على الفقاعة، وده كفاية.
+    if (who === 'waiter') return;
     if (hooks.focusStaffAt) hooks.focusStaffAt(who, TOUR_FROM); else hooks.focusStaff?.(who);
   };
   function guideInvite() {

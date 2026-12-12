@@ -57,8 +57,6 @@ const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').cla
   waiterSpotAtTable: i => world.waiterSpotAtTable?.(i),
   setTableBadge: (i, t) => world.setTableBadge?.(i, t) });
 ui.start();
-// أداة قياس مؤقتة: بتتفتح بس لو الرابط فيه ?dbg
-if (new URLSearchParams(location.search).has('dbg')) window.__cafeWorld = world;
 
 function updateHud() {
   const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
