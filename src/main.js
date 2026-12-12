@@ -139,7 +139,14 @@ if (/[?&]perf=1/.test(location.search)) {
 // PWA: تسجيل الـservice worker عشان الموقع يتثبت كتطبيق ويفتح لو النت فصل
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => {
-    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url))
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // نسخة جديدة مسكت الصفحة: نعمل reload واحد بس عشان التحديث يظهر من غير ما حد يعمل حاجة
+      if (!hadController || window.__swReloaded) return;
+      window.__swReloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { updateViaCache: 'none' })
+      .then(reg => reg.update())
       .catch(() => { /* مش حرج: الموقع بيفضل شغال عادي */ });
   });
 }

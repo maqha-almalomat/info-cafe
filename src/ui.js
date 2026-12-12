@@ -90,6 +90,7 @@ export function createUI(backend, hooks) {
   let authDraft = { name: '', alias: '', pw: '' };
   const byEmail = () => backend.authKind?.() === 'email';
   // dir=ltr + ممنوع التصحيح التلقائي/التكبير، عشان الكيبورد مايحطش علامات اتجاه جوه البريد
+  const appVersion = () => (document.querySelector('meta[name="app-version"]') || {}).content || '؟';
   const emailField = (value = '') => h('input', { type: 'email', placeholder: 'البريد الإلكتروني', autocomplete: 'email', dir: 'ltr', inputmode: 'email', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', value });
   const pwField = (ph, ac = 'current-password') => h('input', { type: 'password', placeholder: ph, autocomplete: ac, dir: 'ltr' });
   const linkBtn = (label, fn) => h('button', { class: 'btn small ghost', onclick: fn }, label);
@@ -197,7 +198,8 @@ export function createUI(backend, hooks) {
       !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
       signup ? h('p', { class: 'hint' }, 'الاسم المستعار هو اللي بيظهر لأعضاء المقهى. اختاره زي ما تحب.') : null,
       first && signup ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
-      h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.')));
+      h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.'),
+      h('p', { class: 'hint ver' }, 'نسخة الموقع: ' + appVersion())));
   }
 
   // ---------- مكوّنات ----------

@@ -1,7 +1,7 @@
 // service worker بسيط: بيخلي الموقع يتثبت كتطبيق ويفتح لو النت فصل.
 // سياسة التخزين: «الشبكة الأول» لكل حاجة من نفس الموقع، والكاش بديل لو النت قطع.
 // كده أي تحديث بننشره بيوصل فورًا وما بنخدمش نسخة قديمة. طلبات Supabase ما بتتخزنش خالص.
-const VERSION = 'info-cafe-v3';
+const VERSION = 'info-cafe-v4';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'src/boot.js', 'src/config.js', 'src/domain.js', 'src/main.js', 'src/media.js',
@@ -40,9 +40,11 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
+  // صفحة/سكربت/ستايل: من الشبكة دايمًا مع تجاهل كاش المتصفح، عشان أي تحديث يوصل فورًا
+  const isCode = req.mode === 'navigate' || /\.(?:js|css|html)$/.test(url2.pathname) || url2.pathname.endsWith('/');
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      const res = await fetch(req, isCode ? { cache: 'no-store' } : undefined);
       if (res && res.ok && res.type === 'basic') {
         const c = await caches.open(VERSION);
         c.put(req, res.clone());
