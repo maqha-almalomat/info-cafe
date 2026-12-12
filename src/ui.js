@@ -637,12 +637,16 @@ export function createUI(backend, hooks) {
   const markIntroSeen = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* التخزين غير متاح */ } };
 
   const WAITER_STEPS = [
-    'أهلًا بيك في مقهى المعلومات ☕',
-    'هنا اللي يعرف حاجة بيساعد اللي محتاجها: تسأل سؤال، تحجز عليه نقاط، واللي يجيب الإجابة الصح ياخد النقاط.',
-    'ولو معاك معلومة حد محتاجها: خد مهمة من اللوحة، ابعت الإجابة، ولما صاحب السؤال يقبلها النقاط تبقى لك كاملة.',
-    'مفيش أسماء حقيقية هنا — كل واحد باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين.',
-    'وإنت بتبدأ من صفر: خد مهمة صغيرة، خد 5 نقاط، وبعدها تقدر تطلب. يلا نبدأ!',
+    'أهلًا بيك في مقهى المعلومات. أنا النادل، وهشرحلك المكان في دقيقة.',
+    'هنا اللي يعرف حاجة، بيساعد اللي محتاجها. تسأل سؤال، وتحجز عليه نقاط، وأول واحد يجيب الإجابة الصح، ياخد النقاط.',
+    'ولو معاك معلومة حد محتاجها، خد مهمة من اللوحة، جهّز الإجابة، ولما صاحب السؤال يقبلها، النقاط تبقى لك.',
+    'مفيش أسماء حقيقية هنا. كل واحد باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين.',
+    'وإنت بتبدأ من صفر. خد مهمة صغيرة، خد خمس نقاط، وبعدها تقدر تطلب. اتفضل، المكان مكانك.',
   ];
+  const MUTE_KEY = 'info_cafe_mute_v1';
+  const isMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
+  const setMuted = v => { try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch { /* التخزين غير متاح */ } };
+  let introStarted = false;
   let waiterStep = -1;
   let wBubble = null, bubbleText = null, bubbleDots = null;
 
@@ -650,12 +654,15 @@ export function createUI(backend, hooks) {
     if (wBubble) return wBubble;
     bubbleText = h('p', { class: 'bub-text' });
     bubbleDots = h('div', { class: 'bub-dots' });
-    const next = h('button', { class: 'btn small', onclick: () => { nextWaiterStep(); } }, 'التالي');
+    const muteBtn = h('button', { class: 'btn small ghost bub-mute', title: 'كتم الصوت', onclick: () => {
+      setMuted(!isMuted()); stopVoice(); renderBubble();
+    } }, isMuted() ? '🔇' : '🔊');
+    const next = h('button', { class: 'btn small', onclick: () => { onBubbleNext(); } }, 'ابدأ');
     const skip = h('button', { class: 'btn small ghost', onclick: () => { endWaiterIntro(); } }, 'تخطّي');
     wBubble = h('div', { class: 'waiter-bub', role: 'dialog', 'aria-live': 'polite' },
       h('div', { class: 'bub-tail' }),
       bubbleText,
-      h('div', { class: 'bub-row' }, bubbleDots, h('div', { class: 'bub-btns' }, skip, next)));
+      h('div', { class: 'bub-row' }, bubbleDots, h('div', { class: 'bub-btns' }, muteBtn, skip, next)));
     document.body.append(wBubble);
     return wBubble;
   }
@@ -664,23 +671,34 @@ export function createUI(backend, hooks) {
     if (!wBubble) return;
     bubbleText.textContent = WAITER_STEPS[waiterStep] || '';
     bubbleDots.replaceChildren(...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
-    const btn = wBubble.querySelector('.btn.small:not(.ghost)');
-    if (btn) btn.textContent = waiterStep === WAITER_STEPS.length - 1 ? 'يلا نبدأ' : 'التالي';
+    const btn = wBubble.querySelector('.bub-btns .btn.small:not(.ghost)');
+    if (btn) btn.textContent = !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي');
+    const mute = wBubble.querySelector('.bub-mute');
+    if (mute) mute.textContent = isMuted() ? '🔇' : '🔊';
   }
 
-  function nextWaiterStep() {
+  // أول دوسة من اللاعب = إذن المتصفح لتشغيل الصوت. بنشغّل صوت الخطوة الحالية،
+  // وبعدها كل «التالي» بيقدّم خطوة ويشغّل صوتها.
+  function onBubbleNext() {
+    if (!introStarted) {
+      introStarted = true;
+      renderBubble();
+      if (!isMuted()) playStep(waiterStep + 1);
+      return;
+    }
     waiterStep++;
     if (waiterStep >= WAITER_STEPS.length) { endWaiterIntro(); return; }
     renderBubble();
-    playStep(waiterStep + 1);          // الدوسة نفسها هي إذن المتصفح للصوت
+    if (!isMuted()) playStep(waiterStep + 1);
   }
 
   function startWaiterIntro() {
     buildBubble();
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
-    waiterStep = -1;
-    nextWaiterStep();
+    introStarted = false;
+    waiterStep = 0;
+    renderBubble();
   }
 
   function endWaiterIntro() {
