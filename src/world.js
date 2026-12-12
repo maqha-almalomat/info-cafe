@@ -16,7 +16,7 @@ const Q = {
 };
 export const ROOM = { w: 16, d: 14, h: 4.4 };
 export const SPOTS = {
-  waiter: { x: 0, z: -2.45, near: 6.4, label: 'تكلّم مع النادل' },
+  waiter: { x: 0, z: -2.05, near: 6.4, label: 'تكلّم مع النادل' },
   board: { x: -7.6, z: 0, near: 4.2, label: 'افتح لوحة المهام' },
 };
 const TABLES = [[-4.5, 1.2], [0, 2.4], [4.5, 1.2], [-4.5, 5], [4.5, 5], [0, 5.6]];
@@ -275,7 +275,21 @@ export function createWorld(container, opts = {}) {
     root.updateMatrixWorld(true);
     bb = new THREE.Box3().setFromObject(root);
     root.position.y -= bb.min.y;
-    root.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = true; } });
+    // ألوان النادل جاية vertex colors على مادة بيضاء، فبتطلع فاتحة وباردة عن المكان.
+    // بنضربها في لون دافي غامق عشان تندمج مع نفس إضاءة المقهى وتون مابينج.
+    const WARM = new THREE.Color(0xa78a63);
+    root.traverse(n => {
+      if (!n.isMesh) return;
+      n.castShadow = false; n.receiveShadow = true;
+      const mats = Array.isArray(n.material) ? n.material : [n.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.color) m.color.copy(WARM);
+        m.roughness = 0.95; m.metalness = 0;
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.35;
+        m.needsUpdate = true;
+      }
+    });
     waiterModel = root;
     waiterModel.userData.rigged = true;
     waiter.add(root);
