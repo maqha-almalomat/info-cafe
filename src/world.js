@@ -105,9 +105,9 @@ export function createWorld(container, opts = {}) {
   // ----- الكاونتر والرفوف -----
   const woodDark = mat(0x4a2c1a, 0.5, 0.02), top = mat(0x1a1512, 0.38, 0.12), metal = mat(0xb9b2a8, 0.34, 0.85), brass = mat(0xb08d24, 0.38, 0.9);
   const counter = new THREE.Group(); scene.add(counter);
-  box(counter, 7, 1.05, 1.1, woodDark, 0, 0.525, -3.6); box(counter, 7.3, 0.1, 1.35, top, 0, 1.1, -3.6);
-  box(counter, 7, 0.08, 0.2, mat(0x2c1a10), 0, 0.12, -3.0);
-  cyl(counter, 0.022, 0.022, 6.6, brass, 0, 0.18, -3.0, 8).rotation.z = Math.PI / 2;
+  box(counter, 9.6, 1.05, 1.1, woodDark, 0, 0.525, -3.6); box(counter, 9.9, 0.1, 1.35, top, 0, 1.1, -3.6);
+  box(counter, 9.6, 0.08, 0.2, mat(0x2c1a10), 0, 0.12, -3.0);
+  cyl(counter, 0.022, 0.022, 9.2, brass, 0, 0.18, -3.0, 8).rotation.z = Math.PI / 2;
   // ماكينة قهوة: شكل مؤقت بسيط، بيتشال لما المجسم الحقيقي يوصل
   const phMachine = new THREE.Group(); counter.add(phMachine);
   box(phMachine, 1.1, 0.55, 0.6, metal, 2.3, 1.42, -3.8);
@@ -123,12 +123,11 @@ export function createWorld(container, opts = {}) {
   for (const g of Object.values(ph)) scene.add(g);
 
   // رفوف خلف النادل (مؤقتة)
-  for (const y of [1.6, 2.3, 3.0]) box(ph.shelves, 6.4, 0.07, 0.35, woodDark, 0, y, -d / 2 + 0.2);
+  for (const y of [1.6, 2.3, 3.0]) box(ph.shelves, 10.4, 0.07, 0.35, woodDark, 0, y, -d / 2 + 0.2);
   // نباتات مؤقتة
   for (const [x, z] of [[-7, -6], [7, -6], [-7, 6], [7, 6]]) { cyl(ph.plants, 0.28, 0.2, 0.5, mat(0x7a4b33, 0.8), x, 0.25, z, 16); for (let i = 0; i < 7; i++) add(ph.plants, new THREE.SphereGeometry(0.32 - (i % 3) * 0.05, 10, 8), mat(0x2f6b3a + i * 0x010100, 0.8), x + Math.cos(i) * 0.2, 0.85 + (i % 4) * 0.2, z + Math.sin(i * 1.7) * 0.2); }
 
   // ----- النادل: أشكال مؤقتة (تُستبدل) + اللافتة -----
-  const waiter = new THREE.Group(); waiter.position.set(SPOTS.waiter.x, 0, SPOTS.waiter.z); scene.add(waiter);
   const skin = mat(0xc99a78, 0.65), shirt = mat(0xf2ede4, 0.7), apron = mat(0x2d1f18, 0.8), pants = mat(0x1b1b22, 0.8);
   for (const x of [-0.11, 0.11]) cyl(ph.waiter, 0.08, 0.075, 0.82, pants, x, 0.41, 0, 12);
   const torso = cyl(ph.waiter, 0.2, 0.17, 0.62, shirt, 0, 1.13, 0, 18);
@@ -139,8 +138,10 @@ export function createWorld(container, opts = {}) {
   add(head, new THREE.SphereGeometry(0.14, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(0x1c120d, 0.9), 0, 0.16, -0.01);
   box(ph.waiter, 0.12, 0.05, 0.02, mat(0x7c1d1d), 0, 1.45, 0.19);
   arms[1].rotation.x = -0.3;
-  ph.waiter.position.set(SPOTS.waiter.x, 0, SPOTS.waiter.z);
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label('النادل', 256, 96, 'rgba(20,12,8,.75)', '#ffd9a0', 56), transparent: true })); tag.scale.set(0.9, 0.34, 1); tag.position.set(0, 2.05, 0); waiter.add(tag);
+  // النادل القديم ورا البار (شكله زي ما هو، مكانه بس اتغيّر عشان النادل الجديد يقف قدام البار)
+  ph.waiter.position.set(0.55, 0, -4.4);
+  ph.waiter.rotation.y = 0;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label('النادل', 256, 96, 'rgba(20,12,8,.75)', '#ffd9a0', 56), transparent: true })); tag.scale.set(0.9, 0.34, 1); tag.position.set(0, 2.05, 0);
 
   // ----- لوحة المهام على الجدار الأيسر -----
   const board = new THREE.Group(); board.position.set(-w / 2 + 0.06, 2.0, 0); board.rotation.y = Math.PI / 2; scene.add(board);
@@ -178,7 +179,8 @@ export function createWorld(container, opts = {}) {
   });
   // الضوء الرئيسي: وحده اللي بيرمي ظل، عشان الأداء على الموبايل
   const key = new THREE.SpotLight(0xffc98a, 26, 14, 1.0, 0.55, 1.4); key.position.set(0, 4.1, -1.2); key.target.position.set(0, 0, -2.4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.02; scene.add(key); scene.add(key.target);
-  const spot = new THREE.SpotLight(0xffe3b8, 16, 9, 0.7, 0.6, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = waiter; scene.add(spot);
+  const spotTarget = new THREE.Object3D(); spotTarget.position.set(0, 0, -2.4); scene.add(spotTarget);
+  const spot = new THREE.SpotLight(0xffe3b8, 16, 9, 0.7, 0.6, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = spotTarget; scene.add(spot);
   const boardLight = new THREE.SpotLight(0xfff0d0, 12, 7, 0.7, 0.5, 1.5); boardLight.position.set(-5.8, 3.9, 0); boardLight.target = board; scene.add(boardLight);
   // الموبايل مش بيحمّل الـ HDR، فبنعوّض الإضاءة المحيطة بضوء سماوي + ambient + تعريض أعلى
   const HEMI = LITE ? 1.1 : (IS_MOBILE ? 0.72 : 0.5);
@@ -218,87 +220,149 @@ export function createWorld(container, opts = {}) {
     return obj;
   }
 
-  // ===== النادل: مجسم بهيكل عظمي وحركات (وقوف/مشي) =====
-  let waiterModel = null, waiterMixer = null;
-  const waiterAct = {};
-  let waiterPath = null;
-  const WAITER_POST = { x: SPOTS.waiter.x, z: SPOTS.waiter.z };
+  // ===== النوادل: مجسمات بهيكل عظمي وحركات (وقوف/مشي) =====
   const WAITER_SPEED = 1.15;
+  const WAITER_POST = { x: SPOTS.waiter.x, z: SPOTS.waiter.z };
 
-  function playAct(name, fade = 0.25) {
-    const next = waiterAct[name];
-    if (!waiterMixer || !next || waiterMixer.__cur === next) return;
-    next.reset().setEffectiveWeight(1).fadeIn(fade).play();
-    if (waiterMixer.__cur) waiterMixer.__cur.fadeOut(fade);
-    waiterMixer.__cur = next;
+  // أسماء الحركات بتختلف بين الموديلات (Man_Idle / Female_Idle / CharacterArmature|Idle …)
+  function actByName(acts, name) {
+    if (acts[name]) return acts[name];
+    const k = Object.keys(acts).find(n => new RegExp('(^|[|_])' + name + '$', 'i').test(n));
+    return k ? acts[k] : null;
   }
 
-  function waiterWalkTo(x, z) {
-    return new Promise(res => { waiterPath = { x, z, res }; playAct('Walk', 0.2); });
-  }
-  const waiterGoHome = () => waiterWalkTo(WAITER_POST.x, WAITER_POST.z);
-  function waiterFaceTo(x, z) { waiter.userData.faceYaw = Math.atan2(x - waiter.position.x, z - waiter.position.z); }
-  const waiterPos = () => ({ x: waiter.position.x, z: waiter.position.z });
+  // نادل واحد متحرك: كل واحد له مجموعته ونموذجه وmixer وحركاته ومساره
+  function makeWaiter(modelName, x, z, yaw, tint = 0xa78a63) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = yaw;
+    group.userData.faceYaw = yaw;
+    scene.add(group);
+    const w = { group, model: null, mixer: null, act: {}, path: null, home: { x, z }, ready: false };
 
-  loadGltf('waiter-rig').then(g => {
-    if (!g) return;
-    const root = g.scene;
-    root.updateMatrixWorld(true);
-    ph.waiter.visible = false;
-    const parts = [];
-    root.traverse(n => { if (n.isSkinnedMesh) parts.push(n); });
-    // ملاحظة: المجسم بييجي ٧ أجزاء على نفس الهيكل. الدمج في mesh واحد بيكسر التشكيل
-    // (كل جزء له صف عظام منفصل في الملف)، فبنسيبه ٦ draw call وده أرخص من مجسم مشوّه.
-    if (false && parts.length > 1) {
-      try {
-        // الملف مضغوط بـquantize فالصفات متشابكة (interleaved) — لازم نفكها الأول عشان الدمج
-        const geos = parts.map(x => { const g2 = x.geometry.clone(); deinterleaveGeometry(g2); return g2; });
-        const merged = mergeGeometries(geos, false);
-        if (merged) {
-          const src = parts[0];
-          const sk = new THREE.SkinnedMesh(merged, src.material);
-          // لازم نفس bindMatrix بتاع الجزء الأصلي، وإلا التشكيل بيتلخبط
-          sk.bind(src.skeleton, src.bindMatrix.clone());
-          sk.bindMode = src.bindMode;
-          sk.position.copy(src.position); sk.quaternion.copy(src.quaternion); sk.scale.copy(src.scale);
-          sk.frustumCulled = false; sk.castShadow = false; sk.receiveShadow = true;
-          const parent = src.parent || root;
-          for (const x of parts) x.parent && x.parent.remove(x);
-          parent.add(sk);
+    w.play = function (name, fade = 0.25) {
+      const next = actByName(w.act, name);
+      if (!w.mixer || !next || w.mixer.__cur === next) return;
+      next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+      if (w.mixer.__cur) w.mixer.__cur.fadeOut(fade);
+      w.mixer.__cur = next;
+    };
+    w.walkTo = (tx, tz) => new Promise(res => { w.path = { x: tx, z: tz, res }; w.play('Walk', 0.2); });
+    w.goHome = () => w.walkTo(w.home.x, w.home.z);
+    w.faceTo = (tx, tz) => { group.userData.faceYaw = Math.atan2(tx - group.position.x, tz - group.position.z); };
+
+    loadGltf(modelName).then(g => {
+      if (!g) return;
+      const root = g.scene;
+      root.updateMatrixWorld(true);
+      let bb = new THREE.Box3().setFromObject(root);
+      const h = Math.max(0.001, bb.max.y - bb.min.y);
+      root.scale.setScalar(1.84 / h);
+      root.updateMatrixWorld(true);
+      bb = new THREE.Box3().setFromObject(root);
+      root.position.y -= bb.min.y;
+      // ألوان الموديل جاية vertex colors على مادة بيضاء، فبتطلع فاتحة وباردة عن المكان.
+      // بنضربها في لون دافي غامق عشان تندمج مع نفس إضاءة المقهى وتون مابينج.
+      // بنضرب لون المادة في اللون الدافي بدل ما نستبدله: الموديلات اللي بتيجي
+      // بمواد منفصلة للهدوم (قميص/بنطلون/جزمة) بتفضل ألوانها متمايزة، واللي بتيجي
+      // بـvertex colors (مادة بيضا) بتتلوّن دافي زي ما هي.
+      const WARM = new THREE.Color(tint);
+      root.traverse(n => {
+        if (!n.isMesh) return;
+        n.castShadow = false; n.receiveShadow = true;
+        const mats = Array.isArray(n.material) ? n.material : [n.material];
+        for (const m of mats) {
+          if (!m) continue;
+          if (m.color) m.color.multiply(WARM);
+          m.roughness = 0.95; m.metalness = 0;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.35;
+          m.needsUpdate = true;
         }
-      } catch (e) { console.warn('دمج أجزاء النادل: فشل', e); }
-    }
-    root.updateMatrixWorld(true);
-    let bb = new THREE.Box3().setFromObject(root);
-    const h = Math.max(0.001, bb.max.y - bb.min.y);
-    root.scale.setScalar(1.84 / h);
-    root.updateMatrixWorld(true);
-    bb = new THREE.Box3().setFromObject(root);
-    root.position.y -= bb.min.y;
-    // ألوان النادل جاية vertex colors على مادة بيضاء، فبتطلع فاتحة وباردة عن المكان.
-    // بنضربها في لون دافي غامق عشان تندمج مع نفس إضاءة المقهى وتون مابينج.
-    const WARM = new THREE.Color(0xa78a63);
-    root.traverse(n => {
-      if (!n.isMesh) return;
-      n.castShadow = false; n.receiveShadow = true;
-      const mats = Array.isArray(n.material) ? n.material : [n.material];
-      for (const m of mats) {
-        if (!m) continue;
-        if (m.color) m.color.copy(WARM);
-        m.roughness = 0.95; m.metalness = 0;
-        if ('envMapIntensity' in m) m.envMapIntensity = 0.35;
-        m.needsUpdate = true;
-      }
-    });
-    waiterModel = root;
-    waiterModel.userData.rigged = true;
-    waiter.add(root);
-    waiterMixer = new THREE.AnimationMixer(root);
-    for (const clip of g.animations || []) waiterAct[clip.name] = waiterMixer.clipAction(clip);
-    playAct('Idle', 0);
-    waiter.rotation.y = Math.PI;
-    waiter.userData.faceYaw = Math.PI;
-  });
+      });
+      w.model = root;
+      root.userData.rigged = true;
+      group.add(root);
+      w.mixer = new THREE.AnimationMixer(root);
+      for (const clip of g.animations || []) w.act[clip.name] = w.mixer.clipAction(clip);
+      w.play('Idle', 0);
+      // تثبيت على الأرض: بنقيس أوطى نقطة في المجسم بعد ما حركة الوقوف تشتغل،
+      // لأن صندوق الحدود العادي مش دقيق في المجسمات المتحركة وبيسيب رجلين طايرة.
+      w.mixer.update(0.001);
+      group.updateMatrixWorld(true);
+      const v = new THREE.Vector3();
+      let minY = Infinity;
+      root.traverse(n => {
+        if (!n.isSkinnedMesh || !n.getVertexPosition) return;
+        const pos = n.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) { n.getVertexPosition(i, v); v.applyMatrix4(n.matrixWorld); if (v.y < minY) minY = v.y; }
+      });
+      if (isFinite(minY)) root.position.y -= minY;
+      w.ready = true;
+    }).catch(e => console.warn('نادل ' + modelName + ': فشل التركيب', e));
+
+    return w;
+  }
+
+  // النادلة تخدم الترابيزات، ونادل الاستقبال واقف عند البار
+  const serve = makeWaiter(opts.waiterModel || 'waiter-b', SPOTS.waiter.x, SPOTS.waiter.z,
+    opts.waiterYaw !== undefined ? opts.waiterYaw : 0,
+    opts.waiterTint !== undefined ? opts.waiterTint : 0xf2e4d2);
+
+  // مجسم ثابت (بدون هيكل عظمي) — زي نادل Mint: بيقف مكانه وحركته بالكود
+  const statics = [];
+  function makeStatic(modelName, x, z, yaw, tint) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = yaw;
+    scene.add(g);
+    const st = { group: g, model: null, ready: false, baseY: 0 };
+    loadGltf(modelName).then(root => {
+      if (!root) return;
+      const r = root.scene;
+      r.updateMatrixWorld(true);
+      let bb = new THREE.Box3().setFromObject(r);
+      const h = Math.max(0.001, bb.max.y - bb.min.y);
+      r.scale.setScalar(1.84 / h);
+      r.updateMatrixWorld(true);
+      bb = new THREE.Box3().setFromObject(r);
+      r.position.y -= bb.min.y;
+      const WARM = new THREE.Color(tint);
+      r.traverse(n => {
+        if (!n.isMesh) return;
+        n.castShadow = false; n.receiveShadow = true;
+        const ms = Array.isArray(n.material) ? n.material : [n.material];
+        for (const m of ms) { if (!m) continue; if (m.color) m.color.multiply(WARM); m.roughness = 0.95; if ('envMapIntensity' in m) m.envMapIntensity = 0.35; m.needsUpdate = true; }
+      });
+      g.add(r); st.model = r; st.ready = true;
+      // أول ما نادل Mint الحقيقي يتحمّل، نخفي الشكل المؤقت (بيفضل ظاهر في الوضع الخفيف)
+      if (modelName === 'waiter') ph.waiter.visible = false;
+    }).catch(e => console.warn('ثابت ' + modelName + ': فشل', e));
+    statics.push(st);
+    return st;
+  }
+  if (opts.staticWaiter) makeStatic(opts.staticWaiter.model, opts.staticWaiter.x, opts.staticWaiter.z, opts.staticWaiter.yaw || 0, opts.staticWaiter.tint === undefined ? 0xf2e4d2 : opts.staticWaiter.tint);
+  // ورا البار: نادل Mint ونادلة Mint — مجسمين ثابتين، حركتهم بالكود (تنفّس وميل)
+  const barStaff = opts.barStaff || [
+    { model: 'waiter', x: -1.15, z: -4.15, yaw: 0 },
+    { model: 'mint-waitress-a', x: 1.25, z: -4.15, yaw: 0 },
+  ];
+  if (!opts.noBarStaff) for (const b of barStaff) makeStatic(b.model, b.x, b.z, b.yaw || 0, b.tint === undefined ? 0xf2e4d2 : b.tint);
+
+  // لافتات نصية (للمقارنات والصور التوضيحية)
+  for (const L of opts.extraLabels || []) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(L.text, 640, 128, 'rgba(20,12,8,.85)', '#ffd9a0', 46), transparent: true, depthWrite: false }));
+    sp.scale.set(L.w || 1.7, L.h || 0.34, 1);
+    sp.position.set(L.x, L.y === undefined ? 0.3 : L.y, L.z);
+    scene.add(sp);
+  }
+  serve.group.add(tag);   // لافتة «النادل» فوق النادلة
+
+  // واجهة النادل الأساسي (النادلة) — هي اللي ui.js وmain.js بيتكلموا معاها
+  const waiterWalkTo = (x, z) => serve.walkTo(x, z);
+  const waiterGoHome = () => serve.goHome();
+  const waiterFaceTo = (x, z) => serve.faceTo(x, z);
+  const waiterPos = () => ({ x: serve.group.position.x, z: serve.group.position.z });
+  const playAct = (name, fade) => serve.play(name, fade);
 
   load('chair').then(m => {
     if (!m) return;
@@ -312,7 +376,7 @@ export function createWorld(container, opts = {}) {
   load('shelf').then(m => {
     if (!m) return;
     ph.shelves.visible = false;
-    for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) instance(m, { fit: 'y', size: 2.05, x, z: -d / 2 + 0.24 });
+    for (const x of [-4.8, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 4.8]) instance(m, { fit: 'y', size: 2.05, x, z: -d / 2 + 0.24 });
   });
 
   load('chandelier').then(m => {
@@ -380,7 +444,7 @@ export function createWorld(container, opts = {}) {
   let talking = false, talkT = 0;
   const anchorV = new THREE.Vector3();
   function waiterAnchor() {
-    anchorV.set(waiter.position.x, 2.02, waiter.position.z).project(camera);
+    anchorV.set(serve.group.position.x, 2.02, serve.group.position.z).project(camera);
     const W = container.clientWidth || innerWidth, H = container.clientHeight || innerHeight;
     return { x: (anchorV.x * 0.5 + 0.5) * W, y: (-anchorV.y * 0.5 + 0.5) * H, visible: anchorV.z < 1 && Math.abs(anchorV.x) < 1.4 };
   }
@@ -403,49 +467,104 @@ export function createWorld(container, opts = {}) {
     clamp();
   }
 
+  // ===== القعدة على التربيزة =====
+  let seated = false;
+  let eyeH = 1.62;
+  const tableBadges = new Map();   // رقم التربيزة -> sprite
+  function nearestTable(x = player.x, z = player.z) {
+    let best = 0, bd = Infinity;
+    TABLES.forEach(([tx, tz], i) => { const d = Math.hypot(x - tx, z - tz); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  function seatAt(i) {
+    const [tx, tz] = TABLES[i];
+    // أقرب كرسي للاعب هو اللي بيقعد عليه
+    let a = SEATS[0], bd = Infinity;
+    for (const ang of SEATS) {
+      const cx = tx + Math.cos(ang) * SEAT_R, cz = tz + Math.sin(ang) * SEAT_R;
+      const d = Math.hypot(cx - player.x, cz - player.z);
+      if (d < bd) { bd = d; a = ang; }
+    }
+    player.x = tx + Math.cos(a) * SEAT_R;
+    player.z = tz + Math.sin(a) * SEAT_R;
+    player.yaw = Math.atan2(tx - player.x, tz - player.z) + Math.PI;   // بيبص ناحية التربيزة
+    player.pitch = -0.12;
+    camGlide = null;
+    seated = true;
+    return { x: tx, z: tz };
+  }
+  const standUp = () => { seated = false; };
+  const isSeated = () => seated;
+  // يوقف النادل جنب التربيزة (الناحية المقابلة للاعب)
+  function waiterSpotAtTable(i) {
+    const [tx, tz] = TABLES[i];
+    const dx = tx - player.x, dz = tz - player.z;
+    const d = Math.hypot(dx, dz) || 1;
+    return { x: tx + (dx / d) * 0.95, z: tz + (dz / d) * 0.95 };
+  }
+  // لافتة فوق التربيزة: مهمة اليوم أو الطلب المفتوح
+  function setTableBadge(i, text) {
+    let sp = tableBadges.get(i);
+    if (!text) { if (sp) { sp.parent && sp.parent.remove(sp); tableBadges.delete(i); } return; }
+    const [tx, tz] = TABLES[i];
+    if (!sp) {
+      sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(text, 512, 128, 'rgba(20,12,8,.82)', '#ffd9a0', 52), transparent: true, depthWrite: false }));
+      sp.scale.set(1.5, 0.38, 1); sp.position.set(tx, 1.5, tz);
+      scene.add(sp); tableBadges.set(i, sp);
+    } else {
+      sp.material.map = label(text, 512, 128, 'rgba(20,12,8,.82)', '#ffd9a0', 52);
+      sp.material.needsUpdate = true;
+    }
+  }
+
   function frame(dt) {
     t += dt;
     glide(dt);
-    camera.position.set(player.x, 1.62 + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-    // النادل: يلف ناحية اللاعب، يتنفس، ويهزّ راسه بلطف وهو بيتكلم
-    const toPlayer = Math.atan2(player.x - waiter.position.x, player.z - waiter.position.z);
-    const wantYaw = Math.max(-0.65, Math.min(0.65, toPlayer));
-    waiter.rotation.y += (wantYaw - waiter.rotation.y) * Math.min(1, dt * 2.2);
-    if (talking) talkT += dt;
-    const nod = talking ? Math.sin(talkT * 3.1) * 0.035 : Math.sin(t * 0.9) * 0.008;
-    if (waiterModel && waiterModel.userData.rigged) {
-      if (waiterPath) {
-        const dx = waiterPath.x - waiter.position.x, dz = waiterPath.z - waiter.position.z;
+    camera.position.set(player.x, eyeH + (seated ? -0.44 : 0) + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    // النوادل: اللي بيمشي بيمشي، واللي واقف بيلف ناحية اللاعب
+    function updateWaiter(w, dt, facePlayer) {
+      const g = w.group;
+      if (w.path) {
+        const dx = w.path.x - g.position.x, dz = w.path.z - g.position.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 0.06) {
-          const done = waiterPath.res; waiterPath = null;
-          playAct('Idle', 0.2);
+          const done = w.path.res; w.path = null;
+          w.play('Idle', 0.2);
           if (done) done();
         } else {
           const step = Math.min(dist, WAITER_SPEED * dt);
-          waiter.position.x += (dx / dist) * step;
-          waiter.position.z += (dz / dist) * step;
-          waiter.rotation.y = Math.atan2(dx, dz);
-          waiter.userData.faceYaw = waiter.rotation.y;
+          g.position.x += (dx / dist) * step;
+          g.position.z += (dz / dist) * step;
+          g.rotation.y = Math.atan2(dx, dz);
+          g.userData.faceYaw = g.rotation.y;
         }
-      } else if (waiter.userData.faceYaw != null) {
-        let d = waiter.userData.faceYaw - waiter.rotation.y;
+      } else if (facePlayer) {
+        const toPlayer = Math.atan2(player.x - g.position.x, player.z - g.position.z);
+        const wantYaw = Math.max(-0.65, Math.min(0.65, toPlayer));
+        g.rotation.y += (wantYaw - g.rotation.y) * Math.min(1, dt * 2.2);
+      } else if (g.userData.faceYaw != null) {
+        let d = g.userData.faceYaw - g.rotation.y;
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
-        waiter.rotation.y += d * Math.min(1, dt * 3);
+        g.rotation.y += d * Math.min(1, dt * 3);
       }
-      if (waiterMixer) waiterMixer.update(dt);
-    } else if (waiterModel) {
-      const ud = waiterModel.userData;
-      const breathe = 1 + Math.sin(t * 1.7) * 0.007;
-      waiterModel.scale.setScalar(ud.baseScale * breathe);
-      waiterModel.position.set(ud.basePos.x, ud.basePos.y + Math.sin(t * 1.7) * 0.006, ud.basePos.z);
-      waiterModel.rotation.y = ud.baseY + Math.sin(t * 0.7) * 0.012;
-      waiterModel.rotation.x = nod;                      // إيماءة راس خفيفة
-      waiterModel.rotation.z = Math.sin(t * 0.6) * 0.006; // ميل جانبي بسيط
-    } else if (head) {
-      head.rotation.y += (0 - head.rotation.y) * Math.min(1, dt * 3);   // المجموعة نفسها بتلف ناحية اللاعب
-      torso.scale.y = 1 + Math.sin(t * 1.8) * 0.006; arms[0].rotation.x = Math.sin(t * 0.9) * 0.05;
+      if (w.mixer) w.mixer.update(dt);
+    }
+    updateWaiter(serve, dt, true);
+    // النادل القديم ورا البار: شكله زي ما هو، بس تنفّس وإيماءة راس وميل بسيط
+    if (ph.waiter.visible) {
+      torso.scale.y = 1 + Math.sin(t * 1.8) * 0.012;
+      head.rotation.x = Math.sin(t * 1.05) * 0.045 + Math.sin(t * 0.41) * 0.02;
+      head.rotation.z = Math.sin(t * 0.63) * 0.02;
+      arms[0].rotation.x = Math.sin(t * 0.9) * 0.05;
+      arms[1].rotation.x = -0.3 + Math.sin(t * 0.8 + 1) * 0.04;
+      ph.waiter.rotation.z = Math.sin(t * 0.52) * 0.008;
+    }
+    // المجسمات الثابتة (بدون هيكل): تنفّس وميل بسيط بالكود
+    for (const st of statics) {
+      if (!st.ready) continue;
+      st.group.position.y = Math.sin(t * 1.6 + 0.7) * 0.006;
+      st.group.rotation.z = Math.sin(t * 0.55) * 0.005;
     }
     lamps.forEach((l, i) => { l.intensity = LAMP_BASE + Math.sin(t * 2 + i) * 0.12; });
     autoPerf(dt);
@@ -469,5 +588,8 @@ export function createWorld(container, opts = {}) {
   return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE,
     waiterAnchor, setWaiterTalking, focusWaiter,
     waiterWalkTo, waiterGoHome, waiterFaceTo, waiterPos, waiterPost: WAITER_POST,
-    isRigged: () => !!(waiterModel && waiterModel.userData.rigged) };
+    isRigged: () => !!(serve.model && serve.model.userData.rigged),
+    waitersReady: () => !!serve.ready,
+    staticsReady: () => statics.every(x => x.ready),
+    nearestTable, seatAt, standUp, isSeated, waiterSpotAtTable, setTableBadge, tablePos: i => ({ x: TABLES[i][0], z: TABLES[i][1] }) };
 }

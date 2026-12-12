@@ -37,7 +37,15 @@ async function bootWorld() {
 const keys = new Set(); const touch = { f: 0, s: 0 };
 let near = null;
 
-const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => { world.setWaiterTalking?.(on); $('use').classList.toggle('bub-hidden', on); $('tip').classList.toggle('bub-hidden', on); }, focusWaiter: () => world.focusWaiter?.(), nav: on => $('hud').classList.toggle('nav-on', on) });
+const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => { world.setWaiterTalking?.(on); $('use').classList.toggle('bub-hidden', on); $('tip').classList.toggle('bub-hidden', on); }, focusWaiter: () => world.focusWaiter?.(), nav: on => $('hud').classList.toggle('nav-on', on),
+  playerPos: () => ({ x: world.player ? world.player.x : 0, z: world.player ? world.player.z : 0 }),
+  waiterWalkTo: (x, z) => world.waiterWalkTo?.(x, z),
+  waiterGoHome: () => world.waiterGoHome?.(),
+  nearestTable: () => world.nearestTable?.(),
+  seatAt: i => world.seatAt?.(i),
+  standUp: () => world.standUp?.(),
+  waiterSpotAtTable: i => world.waiterSpotAtTable?.(i),
+  setTableBadge: (i, t) => world.setTableBadge?.(i, t) });
 ui.start();
 
 function updateHud() {

@@ -8,7 +8,8 @@
 | الملف | الأصل | المصدر | الترخيص |
 |---|---|---|---|
 | `vendor/models/waiter.glb` | Restaurant Waiter Character | https://mint.gg/free-3d-models/restaurant-waiter-character | CC0 1.0 |
-| `vendor/models/waiter-rig.glb` | Waiter (low-poly, هيكل عظمي 31 عظمة + حركات Idle/Walk/Run) | https://polyfork.dev/asset/waiter-73dab1 | CC BY 4.0 (ميش) + ترخيص Polyfork للاستخدام التجاري بدون إشارة |
+| `vendor/models/mint-waitress-a.glb` | Restaurant Waitress (ثابتة، بدون هيكل — 18,754 مثلث، خرائط 512) | https://mint.gg/free-3d-models/restaurant-waitress | CC0 1.0 |
+| `vendor/models/waiter-b.glb` | Business Man (هيكل عظمي 62 عظمة + حركات Idle/Walk) — Quaternius | https://poly.pizza/m/JFrLIKqvCH | CC0 1.0 |
 | `vendor/models/chair.glb` | Dining Chair 02 (مُبسَّط الهندسة) | https://polyhaven.com/a/dining_chair_02 | CC0 1.0 |
 | `vendor/models/shelf.glb` | Shelf 01 | https://polyhaven.com/a/Shelf_01 | CC0 1.0 |
 | `vendor/models/chandelier.glb` | Chandelier 01 (مُبسَّط الهندسة) | https://polyhaven.com/a/Chandelier_01 | CC0 1.0 |
@@ -22,8 +23,13 @@ Grab3D: كل النماذج تحت CC0 1.0، بدون تسجيل دخول وبد
 Poly Haven: كل الأصول تحت CC0 1.0 (https://polyhaven.com/license).
 Mint: كل النماذج في مكتبته المجانية تحت CC0 1.0 (https://mint.gg/free-3d-models).
 
-`waiter-rig.glb` هو النادل الجديد: ٣,١٦٧ مثلث، ٣١ عظمة، ٣ حركات (وقوف/مشي/جري)، مادة واحدة، وبعد ضغط gltf-transform صار ٢٠٤ ك.ب بدل ٧١٤ ك.ب.
-الملف الأصلي `waiter.glb` (مجسم ثابت من Mint، CC0) باقي في المستودع كنسخة احتياطية.
+طقم العمل في المقهى:
+- `waiter-b.glb` (Business Man من Quaternius، CC0): النادل الوحيد اللي بيتحرك — يمشي ويسلّم ويقعد الأعضاء. حركته هيكلية (Idle/Walk من الملف)، ٢٣٠ ك.ب بعد الضغط.
+- `waiter.glb` (Restaurant Waiter من Mint، CC0): واقف ورا البار ومش بيتحرك من مكانه. حركته (تنفّس وميل بسيط) بالكود مش بالهيكل، لأنه مجسم ثابت بدون عظام.
+- `mint-waitress-a.glb` (Restaurant Waitress من Mint، CC0): واقفة ورا البار ومش بتتحرك من مكانها. حركتها بالكود كذلك، ومفيش عندها هيكل عظمي.
+
+كل موديلات Mint مجسمات ثابتة (بدون عظام أو حركات). التعديلات عليها: تصغير الخرائط إلى 512 وتحويلها WebP وضغط gltf-transform لتخفيف الحجم.
+النسخة القديمة `waiter-rig.glb` (Polyfork، CC BY 4.0) اتشالت من الموقع والمستودع خلاص.
 
 التعديلات التي أُجريت على الملفات: تحويل إلى GLB، وتصغير الخرائط إلى 512 بكسل، وتبسيط هندسة الكرسي والنجفة والنبات
 (بأداة gltf-transform) لتخفيف الحجم على الموبايل. الشكل لم يتغيّر.

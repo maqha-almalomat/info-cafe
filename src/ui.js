@@ -670,6 +670,7 @@ export function createUI(backend, hooks) {
   // قائمة النادل: كل المداخل من عنده، والشريط الجانبي مش هو المدخل
   const WAITER_MENU = [
     { label: '📖 اشرحلي المكان', act: 'tour' },
+    { label: '🎬 عيد المراسم', act: 'ceremony' },
     { label: '📝 طلب جديد', tab: 'order' },
     { label: '📌 لوحة المهام', tab: 'board' },
     { label: '📋 طلباتي', tab: 'mine' },
@@ -703,6 +704,19 @@ export function createUI(backend, hooks) {
 
   function renderBubble() {
     if (!wBubble) return;
+    if (wMode === 'ceremony') {
+      bubBody.replaceChildren(h('p', { class: 'bub-text' }, ceremonyText()));
+      if (cerStep === 1) {
+        bubRow.replaceChildren(
+          h('div', { class: 'bub-btns' },
+            h('button', { class: 'btn small', onclick: () => { hooks.standUp?.(); pickMenu({ tab: 'order' }); } }, '📝 اطلب جديد'),
+            h('button', { class: 'btn small ghost', onclick: () => { hooks.standUp?.(); pickMenu({ tab: 'mine' }); } }, '📋 طلباتي'),
+            h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'مش دلوقتي')));
+      } else {
+        bubRow.replaceChildren(h('div', { class: 'bub-btns' }, muteButton()));
+      }
+      return;
+    }
     if (wMode === 'menu') {
       const items = WAITER_MENU.map(m => h('button', { class: 'bub-item', onclick: () => pickMenu(m) }, m.label));
       // السطر الإرشادي تحت المنيو في سطر لوحده، بعيد عن حدود الفقاعة
@@ -734,7 +748,7 @@ export function createUI(backend, hooks) {
       return;
     }
     waiterStep++;
-    if (waiterStep >= WAITER_STEPS.length) { markIntroSeen(); stopVoice(); showMenu(); return; }
+    if (waiterStep >= WAITER_STEPS.length) { markIntroSeen(); stopVoice(); startCeremony(); return; }
     renderBubble();
     if (!isMuted()) playStep(waiterStep + 1);
   }
@@ -742,6 +756,7 @@ export function createUI(backend, hooks) {
   // النادل يوديك على قسم: الفقاعة تقفل، والشريط الجانبي يظهر
   function pickMenu(item) {
     if (item.act === 'tour') { startSteps(); return; }
+    if (item.act === 'ceremony') { startCeremony(); return; }
     stopVoice();
     hooks.setWaiterTalking?.(false);
     hideBubble();
@@ -761,6 +776,53 @@ export function createUI(backend, hooks) {
     hooks.setWaiterTalking?.(true);
     hooks.focusWaiter?.();
     renderBubble();
+  }
+
+  // ===== مراسم أول زيارة: النادل يمشي للعضو، يقعدّه على تربيزة، ويسأله =====
+  let cerStep = 0, cerTimer = null, cerTable = null;
+  function ceremonyText() {
+    const who = meName();
+    if (cerStep === 0) return (who ? `لحظة يا ${who}، جاي لك.` : 'لحظة، جاي لك.');
+    if (cerStep === 1) return (who ? `اقعد هنا يا ${who}. عايز إيه؟` : 'اقعد هنا. عايز إيه؟');
+    return 'تحت أمرك. أنا هنا لو احتجتني.';
+  }
+  // نص لافتة الترابيزة: طلبه المفتوح، أو مهمته الحالية، أو فاضي
+  function memberTableBadge() {
+    const v = (backend.view && backend.view()) || {};
+    const openReq = (v.mine || []).find(r => ['open', 'claimed', 'delivered', 'accepted', 'disputed'].includes(r.status));
+    if (openReq) return 'طلبك: ' + String(openReq.text || '').slice(0, 40);
+    const task = (v.tasks || []).find(t => ['open', 'claimed'].includes(t.status));
+    if (task) return 'مهمتك: ' + String(task.text || '').slice(0, 40);
+    return '';
+  }
+
+  function startCeremony() {
+    buildBubble();
+    wMode = 'ceremony'; cerStep = 0;
+    if (cerTimer) { clearTimeout(cerTimer); cerTimer = null; }
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    hooks.focusWaiter?.();
+    renderBubble();
+    const p = (hooks.playerPos && hooks.playerPos()) || { x: 0, z: 0 };
+    Promise.resolve(hooks.waiterWalkTo?.(p.x, p.z + 1.35)).then(() => {
+      const t = (hooks.nearestTable && hooks.nearestTable()) || 0;
+      hooks.seatAt?.(t);
+      hooks.onSeated?.(t);
+      cerTable = t;
+      hooks.setTableBadge?.(t, memberTableBadge());
+      const spot = (hooks.waiterSpotAtTable && hooks.waiterSpotAtTable(t)) || { x: 0, z: 0 };
+      return Promise.resolve(hooks.waiterWalkTo?.(spot.x, spot.z)).then(() => { cerStep = 1; renderBubble(); });
+    }).catch(() => { cerStep = 1; renderBubble(); });
+  }
+  function ceremonyNotNow() {
+    hooks.waiterGoHome?.();
+    hooks.standUp?.();
+    if (cerTable != null) { hooks.setTableBadge?.(cerTable, ''); cerTable = null; }
+    cerStep = 2; renderBubble();
+    hooks.setWaiterTalking?.(false);
+    if (cerTimer) clearTimeout(cerTimer);
+    cerTimer = setTimeout(() => { hideBubble(); cerTimer = null; }, 2400);
   }
 
   function showMenu() {
