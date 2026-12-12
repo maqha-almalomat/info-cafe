@@ -180,11 +180,11 @@ export function createWorld(container, opts = {}) {
   const spot = new THREE.SpotLight(0xffe3b8, 16, 9, 0.7, 0.6, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = waiter; scene.add(spot);
   const boardLight = new THREE.SpotLight(0xfff0d0, 12, 7, 0.7, 0.5, 1.5); boardLight.position.set(-5.8, 3.9, 0); boardLight.target = board; scene.add(boardLight);
   // الموبايل مش بيحمّل الـ HDR، فبنعوّض الإضاءة المحيطة بضوء سماوي + ambient + تعريض أعلى
-  const HEMI = LITE ? 1.1 : (IS_MOBILE ? 0.95 : 0.5);
+  const HEMI = LITE ? 1.1 : (IS_MOBILE ? 0.72 : 0.5);
   scene.add(new THREE.HemisphereLight(0xffd9b0, 0x2a1a12, HEMI));
   if (IS_MOBILE && !LITE) {
-    scene.add(new THREE.AmbientLight(0xffdcb4, 0.45));
-    renderer.toneMappingExposure = 1.18;
+    scene.add(new THREE.AmbientLight(0xffd9ae, 0.26));
+    renderer.toneMappingExposure = 1.02;
   }
   // الوضع الخفيف مفيش فيه HDRI، فبنعوّض الإضاءة المحيطة بضوء ثابت رخيص عشان المكان ما يبقاش أسود
   if (LITE) { scene.add(new THREE.AmbientLight(0xffe0bb, 1.0)); scene.background = new THREE.Color(0x1b1109); }
