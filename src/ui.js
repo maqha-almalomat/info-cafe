@@ -540,18 +540,21 @@ export function createUI(backend, hooks) {
   function cardTab() {
     const me = backend.me();
     const alias = me.pseudonym || me.name;
-    const role = me.role === 'chair' ? 'رئيس المجلس' : 'عضو';
+    // الرتبة لوحدها هي اللي بتتكتب: «عضو» أو «عضو جديد» أو «من أهل المكان» —
+    // والدور يظهر بس لو هو مش الرتبة (رئيس المجلس)
     const rank = backend.rank ? backend.rank() : '';
+    const role = me.role === 'chair' ? 'رئيس المجلس' : '';
+    const roleLine = [role, rank].filter(Boolean).join(' • ');
     const pts = backend.points();
     const nr = nextRank(backend.stats && typeof backend.stats.earned === 'number' ? backend.stats.earned : 0);
     const cardEl = h('div', { class: 'mcard' },
       h('div', {}, h('div', { class: 'mcard-eyebrow' }, 'INFORMATION CAFÉ'), h('div', { class: 'mcard-title' }, 'مقهى المعلومات')),
-      h('div', {}, h('div', { class: 'mcard-alias' }, alias), h('div', { class: 'mcard-role' }, `${role}${rank ? ' • ' + rank : ''}`)),
+      h('div', {}, h('div', { class: 'mcard-alias' }, alias), h('div', { class: 'mcard-role' }, roleLine)),
       h('div', { class: 'mcard-row' },
         h('div', {}, h('span', { class: 'k' }, 'النقاط'), h('b', {}, String(pts))),
         h('div', {}, h('span', { class: 'k' }, 'عضو من'), h('b', {}, fmtDate(me.createdAt)))));
     return [cardEl,
-      h('button', { class: 'btn', onclick: () => downloadCard({ alias, role: rank ? `${role} • ${rank}` : role, pts, joined: me.createdAt }) }, 'حمّل البطاقة'),
+      h('button', { class: 'btn', onclick: () => downloadCard({ alias, role: roleLine, pts, joined: me.createdAt }) }, 'حمّل البطاقة'),
       nr ? h('p', { class: 'hint' }, `فاضل ${nr.at - ((backend.stats && backend.stats.earned) || 0)} نقطة كسبانة وتوصل رتبة «${nr.label}».`) : null,
       h('p', { class: 'hint' }, 'تنزل صورة PNG على جهازك وتقدر تبعتها بنفسك. البطاقة فيها اسمك المستعار ورتبتك ونقاطك وتاريخ انضمامك — مش اسمك الحقيقي.')];
   }
@@ -766,7 +769,7 @@ export function createUI(backend, hooks) {
             h('p', { class: 'txt' }, top.text),
             h('div', { class: 'daily-row' },
               h('span', { class: 'price' }, `${top.price} نقطة`),
-              h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: top.id }, 'أخذت مهمة اليوم — تجدها في «مهامي»') }, 'خد المهمة'))),
+              h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: top.id }, 'أخذت الطلب من اللوحة — تجده في «مهامي»') }, 'خد المهمة'))),
           rest.length ? h('h3', {}, 'باقي المهام') : null,
           ...rest.map(r => card(r, claim(r))),
         );
@@ -874,7 +877,7 @@ export function createUI(backend, hooks) {
       if (cerStep === 0) {
         bubRow.replaceChildren(
           h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'ليس الآن'),
-          h('div', { class: 'bub-btns' }, muteButton(),
+          h('div', { class: 'bub-btns' },
             h('button', { class: 'btn small', onclick: () => ceremonySeat() }, 'حسنًا، دُلّني')));
       } else if (cerStep === 2) {
         bubRow.replaceChildren(
@@ -923,9 +926,10 @@ export function createUI(backend, hooks) {
     }
     const dots = h('div', { class: 'bub-dots' }, ...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
     const next = h('button', { class: 'btn small', onclick: () => onBubbleNext() },
-      !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي'));
+      waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي');
     bubBody.replaceChildren(h('p', { class: 'bub-text' }, stepText(waiterStep)));
-    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(), next));
+    const hasAudio = STEPS_AUDIO && !STEPS_AUDIO_OFF.has(waiterStep + 1);
+    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, hasAudio ? muteButton() : null, next));
   }
 
   // التسجيلات الجديدة بالفصحى بصوت سالم نفسه (Achird) — الشغل شغّال تاني.
@@ -933,17 +937,19 @@ export function createUI(backend, hooks) {
   // فمش بنشغّلها لحد ما تتسجل من جديد؛ باقي الخطوات مظبوطة.
   const STEPS_AUDIO = true;
   const STEPS_AUDIO_OFF = new Set();   // الخمسة كلهم مظبوطين
+  // خمس خطوات = خمس دوسات: الفقاعة بتفتح على الخطوة الأولى وصوتها شغّال،
+  // وكل «التالي» بتقدّم خطوة، و«خلصنا» على آخر خطوة بتقفل وبس — مش بتبدأ المراسم من الأول.
   function onBubbleNext() {
-    if (!introStarted) {
-      introStarted = true;
-      renderBubble();
-      if (STEPS_AUDIO && !STEPS_AUDIO_OFF.has(waiterStep + 1) && !isMuted()) playStep(waiterStep + 1);
-      return;
-    }
+    if (waiterStep + 1 >= WAITER_STEPS.length) { finishSteps(); return; }
     waiterStep++;
-    if (waiterStep >= WAITER_STEPS.length) { markIntroSeen(); stopVoice(); startCeremony(); return; }
     renderBubble();
     if (STEPS_AUDIO && !STEPS_AUDIO_OFF.has(waiterStep + 1) && !isMuted()) playStep(waiterStep + 1);
+  }
+  function finishSteps() {
+    markIntroSeen();
+    stopVoice();
+    setCerState('done');   // خلاص، مفيش مراسم تانية
+    hideBubble();
   }
 
   // ===== خدمة كل شخصية: اللستة بتاعة اللي بيعمله هو =====
@@ -1064,13 +1070,14 @@ export function createUI(backend, hooks) {
     setWho('waiter');
     greetName = meName();
     wMode = 'steps';
-    introStarted = false;
+    introStarted = true;   // الدوسة اللي فتحت الشرح هي نفسها إذن الصوت
     waiterStep = 0;
     wBubble.classList.remove('pinned');
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
     hooks.focusWaiter?.();
     renderBubble();
+    if (STEPS_AUDIO && !STEPS_AUDIO_OFF.has(1) && !isMuted()) playStep(1);
   }
 
   // ===== مراسم أول زيارة: النادل يكلّم العضو من ورا البار، والكاميرا تقعّده على تربيزة =====
