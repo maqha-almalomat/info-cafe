@@ -64,20 +64,20 @@ function updateHud() {
     const unread = backend.chat ? backend.chat().unread : 0;
     const nn = ui.notifications ? ui.notifications() : null;
     if (nn) {
-      $('myBtn').textContent = '📋 طلباتي' + (nn.mine ? ` (${nn.mine})` : '');
-      $('myBtn').classList.toggle('gold', nn.mine > 0);
+      const myBtn = $('myBtn');   // القائمة الجانبية اتشالت — بنحدّث لو موجود
+      if (myBtn) { myBtn.textContent = '📋 طلباتي' + (nn.mine ? ` (${nn.mine})` : ''); myBtn.classList.toggle('gold', nn.mine > 0); }
     }
-    $('goChats').textContent = unread ? `💬 الدردشة (${unread})` : '💬 الدردشة';
-    $('goChats').classList.toggle('gold', unread > 0);
+    const chatBtn = $('goChats');
+    if (chatBtn) { chatBtn.textContent = unread ? `💬 الدردشة (${unread})` : '💬 الدردشة'; chatBtn.classList.toggle('gold', unread > 0); }
   }
   ui.maybeIntro?.();
 }
 // النادل: لو عندك رسائل جديدة يفتح الدردشة، وإلا يفتح طلب جديد
 const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open(backend.chat && backend.chat().unread ? 'chats' : 'order'); };
 $('use').addEventListener('click', interact);
-$('goWaiter').addEventListener('click', () => { ui.waiterMenu(); });
+// $('goWaiter').addEventListener('click', () => { ui.waiterMenu(); });
 $('waiterFab').addEventListener('click', () => { ui.waiterMenu(); });
-$('goBoard').addEventListener('click', () => { world.teleport('board'); });
+// $('goBoard').addEventListener('click', () => { world.teleport('board'); });
 $('logout').addEventListener('click', () => { ui.close(); backend.signOut(); });
 $('qual').addEventListener('change', e => world.setQuality(e.target.value));
 const liteBtn = $('goLite');
@@ -88,11 +88,11 @@ if (liteBtn) {
     location.reload();
   });
 }
-$('myBtn').addEventListener('click', () => ui.open('mine'));
-$('goChats').addEventListener('click', () => ui.open('chats'));
-$('goRank').addEventListener('click', () => ui.open('rank'));
-$('goLounge').addEventListener('click', () => ui.open('lounge'));
-$('goCard').addEventListener('click', () => ui.open('card'));
+// $('myBtn').addEventListener('click', () => ui.open('mine'));
+// $('goChats').addEventListener('click', () => ui.open('chats'));
+// $('goRank').addEventListener('click', () => ui.open('rank'));
+// $('goLounge').addEventListener('click', () => ui.open('lounge'));
+// $('goCard').addEventListener('click', () => ui.open('card'));
 
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; keys.add(e.code); if (e.code === 'KeyE') interact(); if (e.code === 'Escape') ui.close(); });
 addEventListener('keyup', e => keys.delete(e.code));
