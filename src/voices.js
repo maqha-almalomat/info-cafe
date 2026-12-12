@@ -219,8 +219,6 @@ export const MENUS = {
     { key: 'tour', label: '📖 اشرحلي المكان', act: 'tour', ready: true },
     { key: 'ceremony', label: '🎬 عيد المراسم', act: 'ceremony', ready: true },
     { key: 'bets', label: '⚖️ الرهانات', line: 'bets', ready: false },
-    { key: 'privateChat', label: '🔒 دردشة خاصة', line: 'privateChat', ready: false },
-    { key: 'oneToOne', label: '🤝 جلسة فردية', line: 'oneToOne', ready: false },
     { key: 'manager', label: '🎩 كلّم ' + 'كمال', act: 'manager', ready: true },
   ],
   waitress: [
@@ -228,7 +226,6 @@ export const MENUS = {
     { key: 'lastOrder', label: '📋 آخر طلب ليّا', tab: 'mine', ready: true },
     { key: 'reminder', label: '🔁 فكّرني بآخر مرة', line: 'reminderLast', ready: true },
     { key: 'follow', label: '💬 تطمّن عليّا', line: 'followUp', ready: true },
-    { key: 'bets', label: '⚖️ الرهانات', line: 'bets', ready: false },
     { key: 'privateChat', label: '🔒 دردشة خاصة', line: 'privateChat', ready: false },
     { key: 'oneToOne', label: '🤝 جلسة فردية', line: 'oneToOne', ready: false },
   ],

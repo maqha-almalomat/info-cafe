@@ -727,10 +727,11 @@ export function createUI(backend, hooks) {
     }
     if (wMode === 'service') {
       const list = MENUS[wWho] || [];
+      // البند اللي لسه مش مبني بيتعلّم «قريبًا» وبشكل مختلف، عشان ما يبانش شغال
       const items = list.map(it => h('button', {
-        class: 'bub-item' + (svcKey === it.key ? ' sel' : ''),
+        class: 'bub-item' + (svcKey === it.key ? ' sel' : '') + (it.ready ? '' : ' soon'),
         onclick: () => pickService(it),
-      }, it.label));
+      }, it.label, it.ready ? null : h('span', { class: 'soon-tag' }, 'قريبًا')));
       bubBody.replaceChildren(
         h('p', { class: 'bub-text' }, svcKey ? serviceAnswer() : serviceGreeting()),
         h('div', { class: 'bub-menu' }, ...items));

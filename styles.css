@@ -173,6 +173,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .waiter-bub.mgr .bub-who { color: #d9cbb0; }
 .waiter-bub.mgr .bub-text { color: #e8e0d2; }
 .waiter-bub.mgr .bub-item { border-color: rgba(214, 197, 160, .35); background: rgba(214, 197, 160, .07); }
+.bub-item.soon { opacity: .72; border-style: dashed; }
+.bub-item.soon-tag { display: block; font-size: 10.5px; opacity: .8; margin-top: 2px; }
 .bub-item.sel { border-color: rgba(255, 207, 138, .8); background: rgba(255, 207, 138, .18); }
 .bub-hi { margin: 0 0 4px; font-size: 13px; color: #ffcf8a; font-weight: 700; }
 .bub-text { margin: 0 0 10px; font-size: 15px; line-height: 1.75; }
