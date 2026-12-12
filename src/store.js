@@ -598,6 +598,12 @@ export class SupabaseBackend {
   async setMemberDisabled(id, disabled) { const r = await this.client.rpc('cafe_member_set_disabled', { p_target: id, p_disabled: !!disabled }); await this.loadMembers(); return r; }
   async deleteMember(id, confirmText) { const r = await this.client.rpc('cafe_member_delete', { p_target: id, p_confirm: String(confirmText || '') }); await this.loadMembers(); return r; }
   async adminAudit() { return await this.client.rpc('cafe_admin_audit', { p_limit: 50 }); }
+  // الهوية: العضو بيحفظ هويته، ورئيس المجلس بس بيقراها (وكل قراءة بتتسجل)
+  async saveIdentity({ realName, phone, email }) { return await this.client.rpc('cafe_identity_save', { p_real_name: realName, p_phone: phone, p_email: email }); }
+  async identityStatus() { return await this.client.rpc('cafe_identity_status'); }
+  async identityRead(id) { return await this.client.rpc('cafe_identity_read', { p_profile_id: id }); }
+  async identityAudit() { return await this.client.rpc('cafe_identity_audit', { p_limit: 50 }); }
+  async identityMissing() { return await this.client.rpc('cafe_identity_missing'); }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {

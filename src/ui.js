@@ -159,10 +159,11 @@ export function createUI(backend, hooks) {
     const mail = emailField(lastEmail);
     const pw = pwField(signup ? 'كلمة المرور (8 أحرف على الأقل، فيها حرف ورقم)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
     pw.value = authDraft.pw;
+    const phone = h('input', { placeholder: 'رقم التليفون (إجباري — بيتحفظ عند رئيس المجلس بس)', inputmode: 'tel', autocomplete: 'tel', value: authDraft.phone || '' });
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
     const go = h('button', { class: 'btn', onclick: async () => {
       if (go.disabled) return;
-      authDraft = { name: name.value, alias: alias.value, pw: pw.value };
+      authDraft = { name: name.value, alias: alias.value, pw: pw.value, phone: phone.value };
       authError = ''; emailError = '';
       // البريد بيتنضّف هنا كمان: المسافات ومحارف الاتجاه المخفية بتتشال قبل أي إرسال
       const cleaned = cleanEmail(mail.value);
@@ -171,8 +172,16 @@ export function createUI(backend, hooks) {
       go.disabled = true; const label = go.textContent; go.textContent = 'لحظة…';
       try {
         if (signup) {
+          if (String(phone.value || '').replace(/[^0-9]/g, '').length < 8) { authError = 'اكتب رقم تليفون صحيح — مطلوب مع كل حساب.'; go.disabled = false; go.textContent = label; renderAuth(); return; }
           const r = await backend.signUp({ name: name.value, pseudonym: alias.value, email: cleaned, password: pw.value, inviteCode: code.value });
-          if (r && r.pending) { pendingEmail = r.email || lastEmail; authDraft = { name: '', alias: '', pw: '' }; authMode = 'pending'; renderAuth(); }
+          if (r && r.pending) { pendingEmail = r.email || lastEmail; authDraft = { name: '', alias: '', pw: '', phone: '' }; authMode = 'pending'; renderAuth(); }
+          else {
+            try { await backend.saveIdentity({ realName: name.value, phone: phone.value, email: cleaned }); }
+            catch (e) {
+              const m2 = e instanceof CafeError ? e.message : String(e.message || e);
+              toast(e && e.code === 'PHONE_TAKEN' ? 'الرقم ده مستخدم في حساب تاني — اكتب رقم تاني من «بطاقتي ← الهوية».' : m2, true);
+            }
+          }
         } else {
           await backend.signIn(byEmail() ? { email: cleaned, password: pw.value } : { name: name.value, password: pw.value });
         }
@@ -195,6 +204,7 @@ export function createUI(backend, hooks) {
       byEmail() ? mail : (signup ? null : name),
       emailError ? h('p', { class: 'autherr', role: 'alert' }, emailError) : null,
       pw,
+      signup ? phone : null,
       signup ? code : null,
       go,
       !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
@@ -710,7 +720,7 @@ export function createUI(backend, hooks) {
     saveSeen();
   }
 
-  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -741,7 +751,7 @@ export function createUI(backend, hooks) {
         );
       },
       mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     applyFilter();   // لو فيه كلمة بحث مكتوبة، تفضل شغالة بعد أي تحديث للشاشة
@@ -1248,6 +1258,65 @@ export function createUI(backend, hooks) {
           if (ok) render();
         } }, 'غيّر كلمة المرور')),
       note('نسيت كلمتك الحالية؟ رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، ويبعتها لك بنفسه.')];
+  }
+
+  // ===== الهوية: جدول مقفول، رئيس المجلس بس بيقراه، وكل قراءة بتتسجل =====
+  let idStatus = null, idView = null, idAudit = null, idForm = { name: '', phone: '', email: '' };
+  function identityTab() {
+    const out = [];
+    const chair = !!(backend.isChair && backend.isChair());
+    const me = backend.me() || {};
+    if (idStatus == null) {
+      out.push(note('بنجيب حالة الهوية...'));
+      backend.identityStatus().then(s => { idStatus = s || { onFile: false }; render(); }).catch(() => { idStatus = { onFile: false }; });
+    } else {
+      out.push(note(idStatus.onFile
+        ? 'هويتك محفوظة في جدول مقفول. ما حدش بيقراه غير رئيس المجلس، وكل قراءة بتتسجل عنده.'
+        : 'هويتك لسه مش محفوظة. اكتبها مرة واحدة — بتتحفظ في جدول مقفول ما حدش بيشوفه غير رئيس المجلس.'));
+    }
+    if (!chair) {
+      const nm = h('input', { placeholder: 'الاسم الحقيقي', value: idForm.name });
+      const ph = h('input', { placeholder: 'رقم التليفون', inputmode: 'tel', value: idForm.phone });
+      const em = h('input', { placeholder: 'البريد', value: idForm.email || me.email || '' });
+      out.push(h('div', { class: 'form' }, nm, ph, em,
+        h('button', { class: 'btn', onclick: async () => {
+          const ok = await run(async () => {
+            await backend.saveIdentity({ realName: nm.value, phone: ph.value, email: em.value });
+            idStatus = await backend.identityStatus();
+          }, 'اتحفظت هويتك');
+          idForm = { name: '', phone: '', email: '' };
+          if (ok) render();
+        } }, (idStatus && idStatus.onFile) ? 'حدّث هويتي' : 'احفظ هويتي')));
+      return out;
+    }
+    if (!Array.isArray(backend.members)) {
+      out.push(note('بنجيب قائمة الأعضاء...'));
+      Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
+      return out;
+    }
+    out.push(h('h3', {}, 'هويات الأعضاء'),
+      note('كل مرة تضغط «اقرأ الهوية» بتتسجل في السجل: مين قرأ، هوية مين، وإمتى.'));
+    for (const m of backend.members) {
+      out.push(h('div', { class: 'row' },
+        h('span', {}, m.pseudonym, m.role === 'chair' ? ' (رئيس المجلس)' : ''),
+        h('button', { class: 'btn small ghost', onclick: async () => {
+          await run(async () => { const r = await backend.identityRead(m.id); idView = Object.assign({ id: m.id }, r); }, '');
+          render();
+        } }, 'اقرأ الهوية')));
+      if (idView && idView.id === m.id) {
+        out.push(h('div', { class: 'card' }, idView.onFile
+          ? h('div', {},
+              h('div', {}, 'الاسم الحقيقي: ' + idView.realName),
+              h('div', {}, 'التليفون: ' + idView.phone),
+              h('div', {}, 'البريد: ' + idView.email),
+              note('القراءة دي اتسجلت في سجل التدقيق دلوقتي.'))
+          : note('مالوش هوية محفوظة — عضو قديم، لسه ما كمّلهاش من عنده.')));
+      }
+    }
+    out.push(h('h3', {}, 'سجل قراءات الهوية'),
+      h('button', { class: 'btn small', onclick: async () => { await run(async () => { idAudit = await backend.identityAudit(); }, ''); render(); } }, 'اعرض السجل'));
+    for (const a of (idAudit || [])) out.push(h('div', { class: 'row' }, h('span', {}, (a.reader || '—') + ' قرأ هوية ' + (a.target || '—')), h('span', { class: 'meta' }, fmt(a.at))));
+    return out;
   }
 
   function adminTab(v) {
