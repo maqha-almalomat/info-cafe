@@ -925,23 +925,25 @@ export function createUI(backend, hooks) {
     const next = h('button', { class: 'btn small', onclick: () => onBubbleNext() },
       !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي'));
     bubBody.replaceChildren(h('p', { class: 'bub-text' }, stepText(waiterStep)));
-    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, next));
+    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(), next));
   }
 
-  // تسجيلات audio/waiter-1..5.mp3 لسه بالعامية (النص بقى فصحى)، فمش بنشغّلها
-  // لحد ما تتسجل من جديد بالفصحى. الخطوات مكتوبة وبتتقدّم عادي من غير صوت.
-  const STEPS_AUDIO = false;
+  // التسجيلات الجديدة بالفصحى بصوت سالم نفسه (Achird) — الشغل شغّال تاني.
+  // الخطوة 3 اتسجلت بصيغة تانية غير المكتوب («لما تكون عندك… صارت النقاط ليك»)
+  // فمش بنشغّلها لحد ما تتسجل من جديد؛ باقي الخطوات مظبوطة.
+  const STEPS_AUDIO = true;
+  const STEPS_AUDIO_OFF = new Set([3]);
   function onBubbleNext() {
     if (!introStarted) {
       introStarted = true;
       renderBubble();
-      if (STEPS_AUDIO && !isMuted()) playStep(waiterStep + 1);
+      if (STEPS_AUDIO && !STEPS_AUDIO_OFF.has(waiterStep + 1) && !isMuted()) playStep(waiterStep + 1);
       return;
     }
     waiterStep++;
     if (waiterStep >= WAITER_STEPS.length) { markIntroSeen(); stopVoice(); startCeremony(); return; }
     renderBubble();
-    if (STEPS_AUDIO && !isMuted()) playStep(waiterStep + 1);
+    if (STEPS_AUDIO && !STEPS_AUDIO_OFF.has(waiterStep + 1) && !isMuted()) playStep(waiterStep + 1);
   }
 
   // ===== خدمة كل شخصية: اللستة بتاعة اللي بيعمله هو =====
