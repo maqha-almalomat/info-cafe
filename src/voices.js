@@ -97,6 +97,14 @@ export const VOICES = {
         'الرهان بينكم، وأنا الشاهدة على الكلمة.',
         'اتفقوا على الشرط الأول، وبعدها اتحدّوا.',
       ],
+      managerReads: [
+        'قبل ما نبدأ: الخاص هنا مش سر عن المدير. كمال بيقرا كل دردشة، وده شرط المكان.',
+        'أقولها بصراحة: كمال بيقرا الدردشات كلها، الخاصة كمان.',
+      ],
+      inviteWaiting: [
+        'فيه دعوة دردشة مستنياك، افتح «دردشة خاصة» وردّ عليها.',
+        'فيه دعوة لسه محتاجة ردك يا {name}.',
+      ],
       privateChat: [
         'الخاص عندي محفوظ، محدش بيشوفه غير أصحابه.',
         'الكلام الجانبي يبقى جانبي، وده وعد مني.',
@@ -228,8 +236,8 @@ export const MENUS = {
     { key: 'lastOrder', label: '📋 آخر طلب ليّا', tab: 'mine', ready: true },
     { key: 'reminder', label: '🔁 فكّرني بآخر مرة', line: 'reminderLast', ready: true },
     { key: 'follow', label: '💬 تطمّن عليّا', line: 'followUp', ready: true },
-    { key: 'privateChat', label: '🔒 دردشة خاصة', line: 'privateChat', ready: false },
-    { key: 'oneToOne', label: '🤝 جلسة فردية', line: 'oneToOne', ready: false },
+    { key: 'privateChat', label: '🔒 دردشة خاصة', tab: 'private', ready: true },
+    { key: 'oneToOne', label: '🤝 جلسة فردية', tab: 'private', ready: true },
   ],
   // كمال: النقاط والهوية والمهمة السرية بس — مفيش رهانات ولا دردشة عنده
   manager: [

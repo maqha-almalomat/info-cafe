@@ -361,6 +361,7 @@ export function createUI(backend, hooks) {
     if (id === 'tasks') { markSeen('t', backend.view().tasks); hooks.onChange?.(); }
     clearInterval(chatTimer); chatTimer = null; chat = null;
     clearInterval(loungeTimer); loungeTimer = null;
+    clearInterval(privTimer); privTimer = null;
     if (id === 'intro') { api.close(); startWaiterIntro(); return; }
     if (id === 'rank') return loadRank();
     if (id === 'lounge') {
@@ -370,7 +371,108 @@ export function createUI(backend, hooks) {
       loungeTimer = setInterval(loadLounge, 6000);
       return;
     }
+    if (id === 'private') { privOpenId = null; render(); loadPrivate(); privTimer = setInterval(() => loadPrivate(true), 8000); return; }
     render();
+  }
+
+  // ---------- الدردشة الخاصة: جروبات بيعملها الأعضاء بنفسهم ----------
+  // قواعد أحمد: أي عدد أعضاء، مفيش انتهاء إلا بالقفل، اللي بيتبعتله دعوة يقدر يرفض،
+  // والمدير بيقرا كل دردشة — ونور بتقول ده بصراحة أول ما الدردشة تتفتح.
+  let priv = null, privOpenId = null, privMembers = null, privTimer = null, privTitle = '', privBusy = false;
+  async function loadPrivate(quiet = false) {
+    if (!backend.privateView) { priv = { chats: [], invites: 0, unavailable: true }; render(); return; }
+    try { priv = await backend.privateView(); }
+    catch (e) { if (!quiet) toast(e instanceof CafeError ? e.message : 'تعذّر تحميل الدردشات.', true); priv = priv || { chats: [], invites: 0 }; }
+    render();
+  }
+  async function ensureMembers() {
+    if (privMembers || !backend.membersList) return;
+    try { privMembers = (await backend.membersList()) || []; } catch { privMembers = []; }
+  }
+  async function createPrivate(title, ids) {
+    if (privBusy) return;
+    privBusy = true;
+    try {
+      await backend.privateCreate(String(title).trim(), ids);
+      privTitle = '';
+      toast('الدردشة اتعملت، والدعوات وصلت.');
+      await loadPrivate();
+    } catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر عمل الدردشة.', true); }
+    finally { privBusy = false; }
+  }
+  async function privateReply(id, answer) {
+    try {
+      await backend.privateReply(id, answer);
+      toast(answer === 'join' ? 'دخلت الدردشة.' : 'رفضت الدعوة، وصاحبها هيعرف إنها اترفضت.');
+      await loadPrivate();
+    } catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الرد.', true); }
+  }
+  async function privateSend(id, text) {
+    const body = String(text || '').trim();
+    if (!body) return;
+    try { await backend.privateSend(id, body); await loadPrivate(true); }
+    catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الإرسال.', true); }
+  }
+  async function privateClose(id) {
+    try { await backend.privateClose(id); toast('الدردشة اتقفلت.'); await loadPrivate(); }
+    catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر القفل.', true); }
+  }
+  function privateThread(c) {
+    const input = h('textarea', { rows: 1, maxlength: 400, placeholder: c.closed ? 'الدردشة مقفولة.' : 'اكتب رسالتك…', disabled: c.closed });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!c.closed) { privateSend(c.id, input.value); input.value = ''; } } });
+    const msgs = c.messages.map(m => h('div', { class: 'bub' + (m.mine ? ' me' : '') },
+      h('div', { class: 'bubtxt' }, m.body),
+      h('div', { class: 'bubmeta' }, (m.mine ? 'أنا' : m.alias) + ' • ' + fmt(m.at))));
+    return h('div', { class: 'chatwrap' },
+      h('div', { class: 'chatlist' }, ...(msgs.length ? msgs : [note('لسه مفيش رسائل. ابدأ إنت.')])),
+      h('div', { class: 'chatinput' }, input,
+        h('button', { class: 'btn small', onclick: () => { if (!c.closed) { privateSend(c.id, input.value); input.value = ''; } } }, 'إرسال')),
+      (c.mine || backend.isChair()) && !c.closed ? h('button', { class: 'btn small ghost', onclick: () => privateClose(c.id) }, 'اقفل الدردشة') : null);
+  }
+  function privateTab() {
+    if (!priv) { loadPrivate(); return [note('بنجهّز الدردشات…')]; }
+    if (priv.unavailable) return [note('الدردشات الخاصة مش متاحة في النسخة دي.')];
+    const out = [h('p', { class: 'hint' }, line('waitress', 'managerReads'))];
+    const invites = priv.chats.filter(c => !c.closed && c.members.some(m => m.me && m.status === 'invited'));
+    if (invites.length) {
+      out.push(h('h3', {}, 'دعوات مستنياك (' + invites.length + ')'));
+      for (const c of invites) out.push(h('div', { class: 'cardrow' },
+        h('div', {}, h('b', {}, c.title), h('div', { class: 'meta' }, 'من ' + c.creatorAlias)),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn small', onclick: () => privateReply(c.id, 'join') }, 'قبول'),
+          h('button', { class: 'btn small ghost', onclick: () => privateReply(c.id, 'refuse') }, 'رفض'))));
+    }
+    out.push(h('h3', {}, 'دردشة جديدة'));
+    if (!privMembers) { ensureMembers().then(() => render()); out.push(note('بنجيب أعضاء المقهى…')); }
+    else if (!privMembers.length) out.push(note('مفيش أعضاء تانيين في المقهى لسه.'));
+    else {
+      const boxes = privMembers.map(m => { const cb = h('input', { type: 'checkbox', value: m.id }); return { m, cb, node: h('label', { class: 'pick' }, cb, h('span', {}, m.alias)) }; });
+      out.push(h('div', { class: 'newchat' },
+        h('input', { placeholder: 'اسم الدردشة', maxlength: 60, value: privTitle, oninput: e => privTitle = e.target.value }),
+        h('div', { class: 'picks' }, ...boxes.map(b => b.node)),
+        h('button', { class: 'btn small', onclick: () => {
+          const ids = boxes.filter(b => b.cb.checked).map(b => b.m.id);
+          if (!ids.length) return toast('اختار عضو واحد على الأقل.', true);
+          if (!String(privTitle).trim()) return toast('اكتب اسم للدردشة.', true);
+          createPrivate(privTitle, ids);
+        } }, 'اعمل الدردشة')));
+    }
+    const joined = priv.chats.filter(c => c.mine || c.members.some(m => m.me && m.status === 'joined'));
+    out.push(h('h3', {}, 'دردشاتي'));
+    if (!joined.length) out.push(note('لسه مفيش دردشات. اعمل واحدة واختار اللي تحب تكلمه.'));
+    for (const c of joined) {
+      const open = privOpenId === c.id;
+      out.push(h('div', { class: 'cardrow' + (open ? ' open' : '') },
+        h('div', { class: 'pickhead', onclick: () => { privOpenId = open ? null : c.id; if (!open && backend.privateRead) backend.privateRead(c.id).catch(() => {}); render(); } },
+          h('b', {}, c.title + (c.closed ? ' (مقفولة)' : '')),
+          h('div', { class: 'meta' }, 'الأعضاء: ' + c.members.filter(m => m.status !== 'refused').map(m => m.alias).join('، ')
+            + (c.members.some(m => m.status === 'refused') ? ' • فيه واحد رفض' : '')
+            + (c.members.some(m => m.status === 'invited') ? ' • فيه دعوة معلّقة' : '')
+            + (c.unread ? ' • ' + c.unread + ' جديد' : '')),
+          ...(c.messages.length ? [h('div', { class: 'meta' }, 'آخر رسالة: ' + String(c.messages[c.messages.length - 1].body).slice(0, 50))] : [])),
+        open ? privateThread(c) : null));
+    }
+    return out;
   }
 
   // ---------- الدردشة العامة (المرحلة 3) ----------
@@ -607,7 +709,7 @@ export function createUI(backend, hooks) {
     saveSeen();
   }
 
-  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -619,6 +721,7 @@ export function createUI(backend, hooks) {
     el.tabs.replaceChildren(...tabs.map(([id, t]) => h('button', { class: 'tab' + (tab === id ? ' sel' : ''), onclick: () => goTab(id) }, t + (countOf[id] ? ` (${countOf[id]})` : ''),
       id === 'board' && v.board.length ? h('i', { class: 'badge' }, v.board.length) : null,
       id === 'chats' && chatState().unread ? h('i', { class: 'badge' }, chatState().unread) : null,
+      id === 'private' && priv && priv.invites ? h('i', { class: 'badge' }, priv.invites) : null,
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
     const body = { order: () => orderTab(), board: () => {
         if (!v.board.length) return [note('لا توجد طلبات مفتوحة الآن.')];
@@ -637,7 +740,7 @@ export function createUI(backend, hooks) {
         );
       },
       mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], card: () => cardTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     applyFilter();   // لو فيه كلمة بحث مكتوبة، تفضل شغالة بعد أي تحديث للشاشة
@@ -772,9 +875,10 @@ export function createUI(backend, hooks) {
     if (wWho === 'waitress') {
       const v = (backend.view && backend.view()) || {};
       const last = (v.mine || []).find(r => r && r.text);
+      const inv = (priv && priv.invites) ? ' ' + line('waitress', 'inviteWaiting', { name: meName() || 'عضو' }) : '';
       return line('waitress', 'greet', { me: VOICES.waitress.name }) + ' ' + (last
         ? line('waitress', 'reminderLast', { last: String(last.text).slice(0, 40) })
-        : line('waitress', 'followUp'));
+        : line('waitress', 'followUp')) + inv;
     }
     return line('waiter', 'menu', { name: meName() || 'عضو' });
   }
@@ -1142,6 +1246,7 @@ export function createUI(backend, hooks) {
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
     maybeIntro() {
       if (introShown || !backend.me()) return;
+      loadPrivate(true);   // نعرف الدعوات المعلّقة قبل ما نور تتكلم
       if (!el.sheet.hidden) return;
       introShown = true;
       startWaiterIntro();

@@ -318,6 +318,15 @@ export class SupabaseBackend {
     return out;
   }
 
+  // الدردشات الخاصة اللي الأعضاء بيعملوها بنفسهم (جروبات بنادي)
+  async privateView() { return await this.client.rpc('cafe_private_view'); }
+  async privateCreate(title, ids) { return await this.client.rpc('cafe_private_create', { p_title: title, p_members: ids }); }
+  async privateReply(id, answer) { return await this.client.rpc('cafe_private_reply', { p_chat: id, p_answer: answer }); }
+  async privateSend(id, text) { return await this.client.rpc('cafe_private_send', { p_chat: id, p_text: text }); }
+  async privateClose(id) { return await this.client.rpc('cafe_private_close', { p_chat: id }); }
+  async privateRead(id) { return await this.client.rpc('cafe_private_read', { p_chat: id }); }
+  async membersList() { return await this.client.rpc('cafe_members_list'); }
+
   // الدردشة العامة (المرحلة 3): الخادم يتحقق من العضوية والحدود
   async loadLounge() { return await this.client.rpc('cafe_lounge_list'); }
   async loungeSend(text) { return await this.client.rpc('cafe_lounge_send', { p_text: text }); }

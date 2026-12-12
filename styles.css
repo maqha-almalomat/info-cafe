@@ -222,3 +222,11 @@ button,input,select,textarea{font:inherit;color:inherit}
   .hud-more { position: absolute; top: calc(100% + 6px); inset-inline-end: 10px; display: none; flex-direction: column; align-items: stretch; gap: 6px; background: rgba(18,11,8,.97); border: 1px solid var(--line); border-radius: 14px; padding: 8px; box-shadow: 0 14px 30px rgba(0,0,0,.5); z-index: 30; }
   .hud-more.open { display: flex; }
 }
+
+/* الدردشة الخاصة: اختيار الأعضاء وصندوق الدردشة الجديدة */
+.newchat { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.newchat > input { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: inherit; font: inherit; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; }
+.pickhead { cursor: pointer; }
+.cardrow.open { border-color: rgba(255,207,138,.45); }
