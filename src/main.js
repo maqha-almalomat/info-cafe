@@ -112,7 +112,7 @@ function loop(now) {
     const n = world.nearest();
     if (n !== near) { near = n; $('use').hidden = !n; $('use').textContent = n ? SPOTS[n].label : ''; $('tip').textContent = n ? 'اضغط E أو الزر' : 'اقترب من النادل أو من لوحة المهام'; }
   }
-  world.frame(dt);
+  if (!document.hidden) world.frame(dt);   // مش بنرسم في الخلفية
   ui.tickWaiter?.(world.waiterAnchor ? world.waiterAnchor() : null);
   requestAnimationFrame(loop);
 }

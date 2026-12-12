@@ -23,7 +23,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}#hud[hidden]{display:none}#hud.dim{opacity:.25}
 #hud>*{pointer-events:none}#hud button,#hud select{pointer-events:auto}
 .top{position:absolute;top:calc(8px + env(safe-area-inset-top));inset-inline:8px;display:flex;gap:6px;flex-wrap:wrap}
-.pill{background:rgba(18,11,8,.78);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.85rem;backdrop-filter:blur(4px)}.pill.gold{color:var(--gold);font-weight:700}.btnlike{cursor:pointer}
+.pill{background:rgba(18,11,8,.9);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.85rem}
+/* الـ blur خلف الشريط بيتحسب كل فريم فوق مشهد متحرك — على الديسكتوب بس */
+@media (min-width:900px) and (pointer:fine){.pill{backdrop-filter:blur(4px);background:rgba(18,11,8,.78)}}.pill.gold{color:var(--gold);font-weight:700}.btnlike{cursor:pointer}
 .side{position:absolute;top:calc(104px + env(safe-area-inset-top));inset-inline-start:8px;display:none;gap:6px;max-height:calc(100vh - 200px);overflow:auto}
 #hud.nav-on .side{display:grid}
 .hudbtn{background:rgba(18,11,8,.78);border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer}

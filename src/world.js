@@ -5,7 +5,14 @@ import THREE from './three.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../vendor/addons/loaders/RGBELoader.js';
 
-const Q = { low: { pr: 0.8, shadow: false }, medium: { pr: 1.2, shadow: true }, high: { pr: 2, shadow: true } };
+// موبايل: دقة أقل، من غير antialias، ومن غير ظلال افتراضيًا — الظلال والـ AA أغلى حاجة على GPU ضعيف
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|IEMobile/i.test(navigator.userAgent)
+  || (matchMedia('(pointer:coarse)').matches && innerWidth < 900);
+const Q = {
+  low: { pr: 0.8, shadow: false },
+  medium: { pr: IS_MOBILE ? 1 : 1.2, shadow: !IS_MOBILE },
+  high: { pr: IS_MOBILE ? 1.5 : 2, shadow: true },
+};
 export const ROOM = { w: 16, d: 14, h: 4.4 };
 export const SPOTS = {
   waiter: { x: 0, z: -2.45, near: 6.4, label: 'تكلّم مع النادل' },
@@ -31,8 +38,9 @@ export function createWorld(container, opts = {}) {
   // الوضع الخفيف (قرار المرحلة 5): من غير مجسمات GLB ولا خريطة HDRI ولا ظلال،
   // وبدقة أقل — للنت الضعيف والموبايلات القديمة. الأشكال البدائية بتفضل زي ما هي.
   const LITE = !!opts.lite;
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = !IS_MOBILE;
+  renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120b08); scene.fog = new THREE.Fog(0x120b08, 16, 34);
@@ -149,7 +157,12 @@ export function createWorld(container, opts = {}) {
     add(ph.lamps, new THREE.SphereGeometry(0.08, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), x, 3.05, z, false);
   }
   // أضواء الطاولات (بدون ظلال، للدفء فقط)
-  for (const [x, z] of TABLES) { const l = new THREE.PointLight(0xffb866, 5.5, 7, 2); l.position.set(x, 2.95, z); scene.add(l); lamps.push(l); }
+  // على الموبايل: 3 لمبات بس بدل 6 — كل ضوء إضافي بيتحسب لكل بكسل في كل مادة
+  const LAMP_BASE = IS_MOBILE ? 7.2 : 5.5;
+  TABLES.forEach(([x, z], i) => {
+    if (IS_MOBILE && i % 2) return;
+    const l = new THREE.PointLight(0xffb866, LAMP_BASE, 7, 2); l.position.set(x, 2.95, z); scene.add(l); lamps.push(l);
+  });
   // الضوء الرئيسي: وحده اللي بيرمي ظل، عشان الأداء على الموبايل
   const key = new THREE.SpotLight(0xffc98a, 26, 14, 1.0, 0.55, 1.4); key.position.set(0, 4.1, -1.2); key.target.position.set(0, 0, -2.4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.02; scene.add(key); scene.add(key.target);
   const spot = new THREE.SpotLight(0xffe3b8, 16, 9, 0.7, 0.6, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = waiter; scene.add(spot);
@@ -321,9 +334,24 @@ export function createWorld(container, opts = {}) {
       head.rotation.y += (0 - head.rotation.y) * Math.min(1, dt * 3);   // المجموعة نفسها بتلف ناحية اللاعب
       torso.scale.y = 1 + Math.sin(t * 1.8) * 0.006; arms[0].rotation.x = Math.sin(t * 0.9) * 0.05;
     }
-    lamps.forEach((l, i) => { l.intensity = 5.5 + Math.sin(t * 2 + i) * 0.12; });
+    lamps.forEach((l, i) => { l.intensity = LAMP_BASE + Math.sin(t * 2 + i) * 0.12; });
+    autoPerf(dt);
     renderer.render(scene, camera);
   }
+
+  // تعديل تلقائي: لو الجهاز مش مطلع الفريم في وقته، ننزّل الدقة الأول وبعدين نقفل الظلال
+  let perfT = 0, perfN = 0, perfStep = 0;
+  function applyPerfStep() {
+    if (perfStep === 1) { renderer.setPixelRatio(Math.max(0.65, renderer.getPixelRatio() * 0.75)); resize(); }
+    else if (perfStep === 2) { renderer.shadowMap.enabled = false; key.castShadow = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
+  }
+  function autoPerf(dt) {
+    if (perfStep >= 2) return;
+    perfT += dt; perfN++;
+    if (perfT < 2.5) return;
+    const fps = perfN / perfT; perfT = 0; perfN = 0;
+    if (fps < 34) { perfStep++; applyPerfStep(); }
+  }
   setQuality(LITE ? 'low' : 'medium');
-  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, waiterAnchor, setWaiterTalking, focusWaiter };
+  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE, waiterAnchor, setWaiterTalking, focusWaiter };
 }
