@@ -255,7 +255,8 @@ export function createWorld(container, opts = {}) {
     w.faceTo = (tx, tz) => { group.userData.faceYaw = Math.atan2(tx - group.position.x, tz - group.position.z); };
 
     if (!modelName) return w;
-    loadGltf(modelName).then(g => {
+    // في الوضع الخفيف ما بنطلبش المجسم أصلًا — الشكل المؤقت بيفضل مكانه
+    (LITE ? new Promise(() => {}) : loadGltf(modelName)).then(g => {
       if (!g) return;
       const root = g.scene;
       root.updateMatrixWorld(true);
@@ -321,7 +322,7 @@ export function createWorld(container, opts = {}) {
     g.rotation.y = yaw;
     scene.add(g);
     const st = { group: g, model: null, ready: false, baseY: 0 };
-    loadGltf(modelName).then(root => {
+    (LITE ? new Promise(() => {}) : loadGltf(modelName)).then(root => {
       if (!root) return;
       const r = root.scene;
       r.updateMatrixWorld(true);
