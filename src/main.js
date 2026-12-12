@@ -68,10 +68,12 @@ function updateHud() {
     const roleWord = me.role === 'chair' ? 'رئيس' : 'عضو';
     // الرتبة والدور بيكتبوا نفس الكلمة («عضو») — بنكتبها مرة واحدة بس
     const rankTxt = String(rank || '').trim();
-    const dupWord = !!rankTxt && (rankTxt === roleWord || rankTxt === 'رئيس المجلس');
+    // «عضو جديد» فيها كلمة «عضو» برضه، فبنعتبرها تكرار
+    const dupWord = !!rankTxt && (rankTxt === roleWord || rankTxt === 'رئيس المجلس' || rankTxt.indexOf(roleWord + ' ') === 0);
     const nameSpan = document.createElement('span'); nameSpan.className = 'who-name'; nameSpan.textContent = me.pseudonym || me.name;
     const rankSpan = document.createElement('span'); rankSpan.className = 'who-rank'; rankSpan.textContent = rankTxt ? ' • ' + rankTxt : '';
-    const roleSpan = document.createElement('span'); roleSpan.className = 'who-role'; roleSpan.textContent = dupWord ? '' : ' • ' + roleWord;
+    // الدور بيفضل في who-role دايمًا (الموبايل بيعرضه هو وبس، والرتبة مخفية هناك)
+    const roleSpan = document.createElement('span'); roleSpan.className = 'who-role'; roleSpan.textContent = ' • ' + roleWord;
     const roleLong = document.createElement('span'); roleLong.className = 'who-role-long';
     roleLong.textContent = dupWord ? '' : (me.role === 'chair' ? ' • رئيس المجلس' : ' • عضو');
     $('who').replaceChildren(nameSpan, rankSpan, roleSpan, roleLong);
