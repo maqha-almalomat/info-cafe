@@ -373,7 +373,9 @@ export function createUI(backend, hooks) {
     clearInterval(chatTimer); chatTimer = null; chat = null;
     clearInterval(loungeTimer); loungeTimer = null;
     clearInterval(privTimer); privTimer = null;
-    if (id === 'intro') { api.close(); startWaiterIntro(); return; }
+    // تبويب «النادل يشرح» بيعرض خطوات سالم نفسه (قبل كده كان بيعيد تشغيل الترحيب
+    // وبيفتح لستة نور، فاسمه ما كانش بيوصف اللي بيحصل)
+    if (id === 'intro') { render(); return; }
     if (id === 'rank') return loadRank();
     if (id === 'lounge') {
       loungeNode = null; loungeMsgs = []; loungeLoading = true;
