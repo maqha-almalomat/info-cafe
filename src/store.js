@@ -435,7 +435,7 @@ export class SupabaseBackend {
 
     // قفل المحاولات: بنسأل الخادم الأول (هو اللي بيعدّ وبيقفل، مش المتصفح)
     let gate = null;
-    try { gate = await this.client.rpc('cafe_login_check', { p_email: mail }); } catch { gate = null; }
+    try { gate = await this.client.rpc('cafe_login_check', { p_email: mail }, { anon: true }); } catch { gate = null; }
     if (gate && gate.allowed === false) throw new D.CafeError('LOCKED', gate.message || 'محاولات كتير غلط، جرّب بعد شوية.');
 
     try {
@@ -443,7 +443,7 @@ export class SupabaseBackend {
     } catch (e) {
       let msg = 'البريد أو كلمة المرور غير صحيحة.';
       try {
-        const r = await this.client.rpc('cafe_login_failed', { p_email: mail });
+        const r = await this.client.rpc('cafe_login_failed', { p_email: mail }, { anon: true });
         if (r && typeof r.remaining === 'number' && r.remaining <= 2) {
           msg = r.remaining > 0
             ? `البريد أو كلمة المرور غير صحيحة. فاضل ${r.remaining} محاولة قبل ما الحساب يتقفل 15 دقيقة.`
@@ -452,7 +452,7 @@ export class SupabaseBackend {
       } catch { /* لو العدّ فشل، الرسالة الافتراضية */ }
       throw new D.CafeError('BAD_LOGIN', msg);
     }
-    try { await this.client.rpc('cafe_login_ok', { p_email: mail }); } catch { /* مش حرج */ }
+    try { await this.client.rpc('cafe_login_ok', { p_email: mail }, { anon: true }); } catch { /* مش حرج */ }
     let v = null;
     try { v = await this.refresh(); } catch { v = null; }
     if (!v || !v.me) {
