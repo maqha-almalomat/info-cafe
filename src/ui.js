@@ -932,7 +932,7 @@ export function createUI(backend, hooks) {
   // الخطوة 3 اتسجلت بصيغة تانية غير المكتوب («لما تكون عندك… صارت النقاط ليك»)
   // فمش بنشغّلها لحد ما تتسجل من جديد؛ باقي الخطوات مظبوطة.
   const STEPS_AUDIO = true;
-  const STEPS_AUDIO_OFF = new Set([3]);
+  const STEPS_AUDIO_OFF = new Set();   // الخمسة كلهم مظبوطين
   function onBubbleNext() {
     if (!introStarted) {
       introStarted = true;
@@ -1059,6 +1059,7 @@ export function createUI(backend, hooks) {
   }
 
   function startSteps() {
+    clearCerTimers();   // أي فقاعة جديدة تلغي قفلة المراسم المتأخرة
     buildBubble();
     setWho('waiter');
     greetName = meName();
@@ -1162,7 +1163,8 @@ export function createUI(backend, hooks) {
     wMode = 'ceremony'; cerStep = 3;
     renderBubble();
     hooks.setWaiterTalking?.(false);
-    cerTimer = setTimeout(() => { hideBubble(); cerTimer = null; }, 2800);
+    // القفلة المتأخرة تخص المراسم بس — لو العضو فتح فقاعة تانية في الوقت ده، ما تقفلهاش
+    cerTimer = setTimeout(() => { if (wMode === 'ceremony' && cerStep === 3) hideBubble(); cerTimer = null; }, 2800);
     if (cerReturned) { setCerState('done'); return; }   // قالها تاني: بنبطّل نسأل
     setCerState('later');
     // النادل يرجع يسأل تاني بعد شوية لو العضو لسه في القاعة ومافتحش حاجة
@@ -1183,6 +1185,7 @@ export function createUI(backend, hooks) {
 
   // الباب الواحد للكلام مع أي حد من الطقم
   function showService(who, opts = {}) {
+    clearCerTimers();
     buildBubble();
     setWho(who);
     wMode = 'service'; svcKey = '';
