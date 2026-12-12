@@ -198,7 +198,8 @@ export function createWorld(container, opts = {}) {
   // ===== تحميل المجسمات الحقيقية =====
   const gl = new GLTFLoader();
   const loadGltf = name => new Promise(res => gl.load(ASSETS + 'models/' + name + '.glb', g => res(g), undefined, e => { console.warn('مجسم ' + name + ': تعذّر التحميل', e); res(null); }));
-  const load = name => LITE ? new Promise(() => { /* الوضع الخفيف: مفيش تحميل مجسمات */ }) : loadGltf(name).then(g => g && g.scene);
+  // الوضع الخفيف: الأثاث بس هو اللي بيتشال — مجسمات الطقم بتتحمّل عن طريق loadGltf مباشرة
+  const load = name => LITE ? new Promise(() => { /* أثاث: مش بيتحمّل في الوضع الخفيف */ }) : loadGltf(name).then(g => g && g.scene);
 
   // وضع نسخة من مجسم: fit يحدد البُعد اللي بنظبط عليه الحجم
   function instance(src, o = {}) {
@@ -256,7 +257,7 @@ export function createWorld(container, opts = {}) {
 
     if (!modelName) return w;
     // في الوضع الخفيف ما بنطلبش المجسم أصلًا — الشكل المؤقت بيفضل مكانه
-    (LITE ? new Promise(() => {}) : loadGltf(modelName)).then(g => {
+    loadGltf(modelName).then(g => {
       if (!g) return;
       const root = g.scene;
       root.updateMatrixWorld(true);
@@ -313,29 +314,6 @@ export function createWorld(container, opts = {}) {
     opts.waiterYaw !== undefined ? opts.waiterYaw : 0,
     opts.waiterTint !== undefined ? opts.waiterTint : 0xf2e4d2);
 
-  // بديل خفيف لمجسمات الطقم في الوضع الخفيف: تلات مجسمات صغيرة بأشكال ومادة مشتركة
-  // (٩ نداءات رسم للطقم كله) بدل ما الشخصيات تبقى غير موجودة واللافتة والكلام يبقوا معلّقين في الهوا.
-  const standGeo = {
-    leg: new THREE.CylinderGeometry(0.075, 0.07, 0.82, 8),
-    torso: new THREE.CylinderGeometry(0.2, 0.17, 0.62, 10),
-    apron: new THREE.BoxGeometry(0.34, 0.5, 0.04),
-    neck: new THREE.CylinderGeometry(0.055, 0.06, 0.1, 8),
-    head: new THREE.SphereGeometry(0.145, 14, 12),
-    hair: new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  };
-  const hairM = mat(0x1c120d, 0.9);
-  function standIn() {
-    const g = new THREE.Group();
-    for (const x of [-0.1, 0.1]) { const l = new THREE.Mesh(standGeo.leg, pants); l.position.set(x, 0.41, 0); g.add(l); }
-    const torso = new THREE.Mesh(standGeo.torso, shirt); torso.position.y = 1.13; g.add(torso);
-    const ap = new THREE.Mesh(standGeo.apron, apron); ap.position.set(0, 0.98, 0.16); g.add(ap);
-    const neck = new THREE.Mesh(standGeo.neck, skin); neck.position.y = 1.48; g.add(neck);
-    const head = new THREE.Mesh(standGeo.head, skin); head.position.y = 1.65; g.add(head);
-    const hair = new THREE.Mesh(standGeo.hair, hairM); hair.position.y = 1.66; g.add(hair);
-    g.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = true; } });
-    return g;
-  }
-
   // مجسم ثابت (بدون هيكل عظمي) — زي نادل Mint: بيقف مكانه وحركته بالكود
   const statics = [];
   const staff = { waiter: null, waitress: null, manager: null };   // مراجع الطقم الثابت (للأنشور والكاميرا)
@@ -345,10 +323,8 @@ export function createWorld(container, opts = {}) {
     g.rotation.y = yaw;
     scene.add(g);
     const st = { group: g, model: null, ready: false, baseY: 0 };
-    if (LITE) {
-      // الوضع الخفيف: مجسم الطقم مش بيتحمّل أصلًا، فبنحط الشكل البسيط مكانه
-      g.add(standIn()); st.ready = true; statics.push(st); return st;
-    }
+    // الطقم بيتحمّل في الوضع الخفيف برضه (٧٠٠ ك.ب): الشخصيات هي المنتج،
+    // والأثاث هو اللي بيتشال (٩٥٠ ك.ب) — وأثاثه المؤقت شكله مقصود مش ناقص.
     loadGltf(modelName).then(root => {
       if (!root) return;
       const r = root.scene;
