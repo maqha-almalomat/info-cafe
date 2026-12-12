@@ -371,15 +371,17 @@ export function createWorld(container, opts = {}) {
     scene.add(sp);
   }
   // لافتة الاسم فوق راس كل واحد من الطقم — الاسم من ملف الأصوات، مش الدور
+  // اللافتة في المشهد نفسه (مش جوّه مجموعة الشخص) عشان نقدر نزحلقها على الشاشة
+  // ناحية النص لما صاحبها يبقى قريب من حرف الكادر، بدل ما تتقطع.
+  const nameTags = [];
   for (const who of ['waiter', 'waitress', 'manager']) {
     const st = staff[who];
     const g = st && st.group ? st.group : null;
     if (!g) continue;
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(staffTitle(who), 512, 110, 'rgba(20,12,8,.75)', '#ffd9a0', 52), transparent: true }));
-    // اللافتة أصغر وشايلة ناحية نص القاعة، عشان ما تتقطعش على حرف الشاشة
-    const inward = g.position.x === 0 ? 0 : -Math.sign(g.position.x) * 0.55;
-    tag.scale.set(1.05, 0.225, 1); tag.position.set(inward, 2.10, 0);
-    g.add(tag);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(staffTitle(who), 512, 110, 'rgba(20,12,8,.75)', '#ffd9a0', 52), transparent: true, depthWrite: false }));
+    tag.scale.set(0.95, 0.204, 1);
+    scene.add(tag);
+    nameTags.push({ tag, g, y: 2.06 });
   }
 
   // واجهة النادل الأساسي (النادلة) — هي اللي ui.js وmain.js بيتكلموا معاها
@@ -545,11 +547,13 @@ export function createWorld(container, opts = {}) {
     let syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;
     const yawBar = Math.atan2(-(0 - sx), -(-3.6 - sz));
     let dy = yawBar - syaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    syaw += dy * 0.42;
+    // لفّة صغيرة ناحية البار بس — كفاية إن اللي في القاعة يبان، ومش كفاية
+    // تطلّع التربيزة بره الكادر (الكادر في البورتريه ضيق)
+    syaw += dy * 0.22;
     // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
     // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
     // القعدة: نبص على التربيزة وعلى اللي قدامنا في مستوى العين — مش على السقف
-    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.34, seatOnArrive: true, res }; });
+    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.28, seatOnArrive: true, res }; });
   }
   const standUp = () => { seated = false; };
   const isSeated = () => seated;
@@ -575,9 +579,32 @@ export function createWorld(container, opts = {}) {
     }
   }
 
+  // كل فريم: اللافتة فوق راس صاحبها، ولو طلعت بره الكادر بنسحبها جوّه بمسافة
+  // تساوي نص عرضها على الشاشة، فتبقى كاملة وواضحة عند أي مسافة أو زاوية.
+  const _tv = new THREE.Vector3(), _tp = new THREE.Vector3(), _te = new THREE.Vector3(), _tr = new THREE.Vector3();
+  function updateNameTags() {
+    if (!nameTags.length) return;
+    camera.updateMatrixWorld();
+    _tr.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    for (const it of nameTags) {
+      const { tag, g } = it;
+      _tv.set(g.position.x, it.y, g.position.z);
+      _tp.copy(_tv).project(camera);
+      if (_tp.z > 1 || _tp.z < -1) { tag.visible = false; continue; }
+      tag.visible = true;
+      _te.copy(_tv).addScaledVector(_tr, tag.scale.x * 0.5).project(camera);
+      const half = Math.abs(_te.x - _tp.x) + 0.03;
+      const lim = Math.max(0, 0.97 - half);
+      const x = Math.max(-lim, Math.min(lim, _tp.x));
+      tag.position.copy(_tv);
+      if (x !== _tp.x) { _te.set(x, _tp.y, _tp.z).unproject(camera); tag.position.x += _te.x - _tv.x; }
+    }
+  }
+
   function frame(dt) {
     t += dt;
     glide(dt);
+    updateNameTags();
     camera.position.set(player.x, eyeH + (seated ? -0.40 : 0) + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     // النوادل: اللي بيمشي بيمشي، واللي واقف بيلف ناحية اللاعب
     function updateWaiter(w, dt, facePlayer) {
