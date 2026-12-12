@@ -491,7 +491,13 @@ export function createWorld(container, opts = {}) {
     return { x: px, z: pz, yaw: Math.atan2(-(tx - px), -(tz - pz)), pitch };
   }
   // لما حد من الطقم يبدأ يتكلم، الكاميرا تقرب منه بهدوء بدل ما يفضل بعيد في نص القاعة
-  function focusStaff(which = 'waiter') { const p = headOf(which); camGlide = faceSpot(p.x, p.z, which === 'manager' ? 2.2 : 2.6, -0.02); }
+  // snap: الكاميرا تروح على طول (من غير انزلاق) — للمراسم عشان أول فريم يبقى وش لوش مع النادل
+  function focusStaff(which = 'waiter', snap = false) {
+    const p = headOf(which);
+    const spot = faceSpot(p.x, p.z, which === 'manager' ? 2.2 : 1.9, -0.02);
+    if (snap) { player.x = spot.x; player.z = spot.z; player.yaw = spot.yaw; player.pitch = spot.pitch; camGlide = null; clampRoom(); return; }
+    camGlide = spot;
+  }
   const focusWaiter = () => focusStaff('waiter');
   const focusManager = () => focusStaff('manager');
   function glide(dt) {
@@ -531,11 +537,15 @@ export function createWorld(container, opts = {}) {
       if (d < bd) { bd = d; a = ang; }
     }
     const sx = tx + Math.cos(a) * SEAT_R, sz = tz + Math.sin(a) * SEAT_R;
-    const syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;   // بيبص ناحية التربيزة
+    // بيبص على التربيزة، وبيلف شوية ناحية البار عشان النادل يبان في الكادر
+    let syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;
+    const yawBar = Math.atan2(-(0 - sx), -(-3.6 - sz));
+    let dy = yawBar - syaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    syaw += dy * 0.42;
     // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
     // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
     // القعدة: نبص على التربيزة وعلى اللي قدامنا في مستوى العين — مش على السقف
-    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.30, seatOnArrive: true, res }; });
+    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.42, seatOnArrive: true, res }; });
   }
   const standUp = () => { seated = false; };
   const isSeated = () => seated;

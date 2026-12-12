@@ -969,7 +969,7 @@ export function createUI(backend, hooks) {
     wBubble.classList.remove('pinned');
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
-    hooks.focusWaiter?.();
+    hooks.snapToStaff?.('waiter');   // الكاميرا تبقى وش لوش مع سالم قبل ما الفقاعة تظهر
     renderBubble();
     // لو العضو ما داسش، نكمّل لوحدنا — المراسم ما تعلقش أبدًا
     cerTimer = setTimeout(() => { if (wMode === 'ceremony' && cerStep === 0) ceremonySeat(); }, 5000);
