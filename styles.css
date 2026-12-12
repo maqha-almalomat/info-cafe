@@ -151,7 +151,7 @@ button,input,select,textarea{font:inherit;color:inherit}
   transition: opacity .18s; will-change: transform;
 }
 .waiter-bub.show { opacity: 1; pointer-events: auto; }
-#use.bub-hidden { opacity: 0; pointer-events: none; transition: opacity .18s; }
+#use.bub-hidden, #tip.bub-hidden { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .waiter-bub.behind { opacity: 0; pointer-events: none; }
 .bub-text { margin: 0 0 10px; font-size: 15px; line-height: 1.75; }
 .bub-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
