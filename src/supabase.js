@@ -32,6 +32,7 @@ function authError(res) {
   if (/invalid login credentials/i.test(raw)) return new CafeError('BAD_LOGIN', 'الاسم أو كلمة المرور غير صحيحة.');
   if (/already registered|already exists/i.test(raw)) return new CafeError('NAME_TAKEN', 'الاسم مستخدم.');
   if (/password/i.test(raw) && /least|weak|short/i.test(raw)) return new CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
+  if (/validate email|invalid format|invalid email/i.test(raw)) return new CafeError('BAD_EMAIL', 'الإيميل مش مظبوط، اكتبه من غير مسافات.');
   return new CafeError(code || 'AUTH_ERROR', raw || 'تعذّر إتمام العملية مع الخادم.');
 }
 
@@ -47,9 +48,15 @@ function rpcError(res) {
 
 // بريد حقيقي: الحساب الآن بالإيميل وكلمة المرور، والبريد يأتي من شاشة التسجيل.
 
+// اللصق من الموبايل بيجيب معاه مسافات ومحارف اتجاه مش مرئية (U+200E/200F/202A-202E/2066-2069/ZWNJ)
+// و supabase بيرفضها كأن البريد غلط. بننضّف القيمة قبل أي إرسال.
+const INVISIBLE = /[\u0000-\u001F\u007F-\u009F\u00A0\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\uFFF9-\uFFFB]/g;
+export function cleanEmail(v) {
+  return String(v ?? '').replace(INVISIBLE, '').replace(/\s+/g, '').toLowerCase();
+}
 export function isEmail(s) {
-  const v = String(s ?? '').trim();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) && v.length <= 254;
+  const v = cleanEmail(s);
+  return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v) && v.length <= 254;
 }
 
 // يقرأ ما يعيده Supabase في عنوان الصفحة بعد الضغط على لينك في البريد:

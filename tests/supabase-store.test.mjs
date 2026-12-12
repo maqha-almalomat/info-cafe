@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SupabaseBackend, LocalBackend, createBackend } from '../src/store.js';
-import { SupabaseClient, parseAuthRedirect, isEmail } from '../src/supabase.js';
+import { SupabaseClient, parseAuthRedirect, isEmail , cleanEmail } from '../src/supabase.js';
 import { CafeError } from '../src/domain.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
@@ -289,8 +289,15 @@ test('روابط البريد: قراءة الجلسة من الهاش والأ�
 test('البريد الصالح والغير صالح', () => {
   assert.ok(isEmail('ahmed.gamal@gmail.com'));
   assert.ok(!isEmail('ahmed@gmail'));
-  assert.ok(!isEmail('ah med@gmail.com'));
   assert.ok(!isEmail(''));
+  assert.ok(!isEmail('ahmed@@gmail.com'));
+  // اللصق من الموبايل بيجيب مسافات ومحارف اتجاه مخفية — بتتنضف قبل التحقق
+  assert.equal(cleanEmail('  Ahmed.Gamal@gmail.com  '), 'ahmed.gamal@gmail.com');
+  assert.equal(cleanEmail('ahmed.gamal@gmail.com\u200F'), 'ahmed.gamal@gmail.com');
+  assert.equal(cleanEmail('ahmed.\u202Bgamal@gmail.com'), 'ahmed.gamal@gmail.com');
+  assert.equal(cleanEmail('ah med@gmail.com'), 'ahmed@gmail.com');
+  assert.ok(isEmail('ahmed.gamal@gmail.com\u200F'));
+  assert.ok(isEmail(' ahmed.gamal@gmail.com '));
 });
 
 test('استعادة كلمة المرور: تطلب اللينك بالبريد وترجع لعنوان الموقع', async () => {

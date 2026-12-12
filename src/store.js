@@ -3,7 +3,7 @@
 // SupabaseBackend = النسخة الحقيقية: حسابات ونقاط وطلبات مشتركة بين كل الأجهزة، والقواعد نفسها محفوظة داخل قاعدة البيانات.
 // الواجهة (ui.js) تتعامل مع نفس الدوال في الحالتين.
 import * as D from './domain.js';
-import { SupabaseClient, parseAuthRedirect, isEmail } from './supabase.js';
+import { SupabaseClient, parseAuthRedirect, isEmail, cleanEmail } from './supabase.js';
 
 // سياسة كلمة المرور (نفس قاعدة الخادم cafe_password_ok)
 export const strongPassword = v => typeof v === 'string' && v.length >= 8 && /[A-Za-z]/.test(v) && /[0-9]/.test(v);
@@ -404,7 +404,7 @@ export class SupabaseBackend {
 
   async signUp({ name, email, password, inviteCode, pseudonym }) {
     const pw = String(password || '');
-    const mail = String(email || '').trim().toLowerCase();
+    const mail = cleanEmail(email);
     const nm = String(name || '').trim().replace(/\s+/g, ' ');
     const alias = String(pseudonym || '').trim().replace(/\s+/g, ' ');
     if (nm.length < 2) throw new D.CafeError('BAD_NAME', 'اكتب اسمك (حرفين على الأقل).');
@@ -430,7 +430,7 @@ export class SupabaseBackend {
   }
 
   async signIn({ email, password }) {
-    const mail = String(email || '').trim().toLowerCase();
+    const mail = cleanEmail(email);
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب البريد اللي سجّلت بيه، مثل name@gmail.com.');
 
     // قفل المحاولات: بنسأل الخادم الأول (هو اللي بيعدّ وبيقفل، مش المتصفح)
@@ -485,7 +485,7 @@ export class SupabaseBackend {
   }
 
   async requestPasswordReset(email) {
-    const mail = String(email || '').trim().toLowerCase();
+    const mail = cleanEmail(email);
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح، مثل name@gmail.com.');
     try { await this.client.requestPasswordReset(mail, { redirectTo: this.redirectTo }); }
     catch (e) { throw this._emailFail(e); }
@@ -493,7 +493,7 @@ export class SupabaseBackend {
   }
 
   async resendConfirmation(email) {
-    const mail = String(email || '').trim().toLowerCase();
+    const mail = cleanEmail(email);
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح.');
     try { await this.client.resendConfirmation(mail, { redirectTo: this.redirectTo }); }
     catch (e) { throw this._emailFail(e); }

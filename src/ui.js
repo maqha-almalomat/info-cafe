@@ -2,6 +2,7 @@
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 import { playStep, stopVoice } from './audio.js';
+import { cleanEmail } from './supabase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -82,11 +83,14 @@ export function createUI(backend, hooks) {
   };
 
   // ---------- الدخول ----------
-  let authMode = 'signin', authError = '';   // signin | signup | reset | pending
+  let authMode = 'signin', authError = '', emailError = '';   // signin | signup | reset | pending
   let pendingEmail = '';
   let lastEmail = '';
+  // بنحتفظ باللي المستخدم كتبه عشان مايعيدش كتابته لو ظهر خطأ
+  let authDraft = { name: '', alias: '', pw: '' };
   const byEmail = () => backend.authKind?.() === 'email';
-  const emailField = (value = '') => h('input', { type: 'email', placeholder: 'البريد الإلكتروني', autocomplete: 'email', dir: 'ltr', inputmode: 'email', value });
+  // dir=ltr + ممنوع التصحيح التلقائي/التكبير، عشان الكيبورد مايحطش علامات اتجاه جوه البريد
+  const emailField = (value = '') => h('input', { type: 'email', placeholder: 'البريد الإلكتروني', autocomplete: 'email', dir: 'ltr', inputmode: 'email', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', value });
   const pwField = (ph, ac = 'current-password') => h('input', { type: 'password', placeholder: ph, autocomplete: ac, dir: 'ltr' });
   const linkBtn = (label, fn) => h('button', { class: 'btn small ghost', onclick: fn }, label);
 
@@ -147,26 +151,34 @@ export function createUI(backend, hooks) {
 
     const invite = new URLSearchParams(location.search).get('invite') || '';
     const signup = authMode === 'signup';
-    const name = h('input', { placeholder: 'الاسم', autocomplete: 'name' });
-    const alias = h('input', { placeholder: 'الاسم المستعار (اللي هيظهر في المقهى)', maxlength: 20, autocomplete: 'off' });
+    const name = h('input', { placeholder: 'الاسم', autocomplete: 'name', value: authDraft.name });
+    const alias = h('input', { placeholder: 'الاسم المستعار (اللي هيظهر في المقهى)', maxlength: 20, autocomplete: 'off', value: authDraft.alias });
     const mail = emailField(lastEmail);
     const pw = pwField(signup ? 'كلمة المرور (8 أحرف على الأقل، فيها حرف ورقم)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
+    pw.value = authDraft.pw;
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
     const go = h('button', { class: 'btn', onclick: async () => {
-      lastEmail = byEmail() ? mail.value.trim() : '';
-      authError = '';
+      if (go.disabled) return;
+      authDraft = { name: name.value, alias: alias.value, pw: pw.value };
+      authError = ''; emailError = '';
+      // البريد بيتنضّف هنا كمان: المسافات ومحارف الاتجاه المخفية بتتشال قبل أي إرسال
+      const cleaned = cleanEmail(mail.value);
+      if (cleaned) mail.value = cleaned;
+      lastEmail = byEmail() ? cleaned : '';
+      go.disabled = true; const label = go.textContent; go.textContent = 'لحظة…';
       try {
         if (signup) {
-          const r = await backend.signUp({ name: name.value, pseudonym: alias.value, email: mail.value, password: pw.value, inviteCode: code.value });
-          if (r && r.pending) { pendingEmail = r.email || lastEmail; authMode = 'pending'; renderAuth(); }
+          const r = await backend.signUp({ name: name.value, pseudonym: alias.value, email: cleaned, password: pw.value, inviteCode: code.value });
+          if (r && r.pending) { pendingEmail = r.email || lastEmail; authDraft = { name: '', alias: '', pw: '' }; authMode = 'pending'; renderAuth(); }
         } else {
-          await backend.signIn(byEmail() ? { email: mail.value, password: pw.value } : { name: name.value, password: pw.value });
+          await backend.signIn(byEmail() ? { email: cleaned, password: pw.value } : { name: name.value, password: pw.value });
         }
       } catch (e) {
-        authError = e instanceof CafeError ? e.message : 'تعذّر: ' + e.message;
-        toast(authError, true);
+        const msg = e instanceof CafeError ? e.message : 'تعذّر: ' + e.message;
+        if (e instanceof CafeError && (e.code === 'BAD_EMAIL' || e.code === 'EMAIL_INVALID')) emailError = msg; else authError = msg;
+        toast(msg, true);
         renderAuth();
-      }
+      } finally { go.disabled = false; go.textContent = label; }
     } }, signup ? 'إنشاء حساب' : 'دخول');
     const first = !Object.keys(backend.state.users).length;
     el.auth.replaceChildren(authShell(
@@ -178,6 +190,7 @@ export function createUI(backend, hooks) {
       signup ? name : null,
       signup ? alias : null,
       byEmail() ? mail : (signup ? null : name),
+      emailError ? h('p', { class: 'autherr', role: 'alert' }, emailError) : null,
       pw,
       signup ? code : null,
       go,
