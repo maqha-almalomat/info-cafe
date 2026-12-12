@@ -1212,7 +1212,7 @@ export function createUI(backend, hooks) {
       note('الصور بتتضغط على الموبايل قبل الرفع. الصور والتسجيل بيشوفهم صاحب الطلب والمجيب ورئيس المجلس بس.'),
       h('button', { class: 'btn', onclick: async () => {
         const ok = await run(async () => {
-          const created = await backend.act('postRequest', { text: text.value, price: Number(price.value) });
+          const created = await backend.act('postRequest', { text: text.value, price: Number(draft.price) });
           const id = created && created.id;
           if (id && (pendingMedia.images.length || pendingMedia.voice)) {
             await backend.attachMedia(id, pendingMedia.images, pendingMedia.voice);
