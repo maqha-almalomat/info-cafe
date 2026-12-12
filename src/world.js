@@ -145,7 +145,6 @@ export function createWorld(container, opts = {}) {
   // النادل القديم ورا البار (شكله زي ما هو، مكانه بس اتغيّر عشان النادل الجديد يقف قدام البار)
   ph.waiter.position.set(0.55, 0, -4.4);
   ph.waiter.rotation.y = 0;
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label('النادل', 256, 96, 'rgba(20,12,8,.75)', '#ffd9a0', 56), transparent: true })); tag.scale.set(0.9, 0.34, 1); tag.position.set(0, 2.05, 0);
 
   // ----- لوحة المهام على الجدار الأيسر -----
   const board = new THREE.Group(); board.position.set(-w / 2 + 0.06, 2.0, 0); board.rotation.y = Math.PI / 2; scene.add(board);
@@ -371,7 +370,15 @@ export function createWorld(container, opts = {}) {
     sp.position.set(L.x, L.y === undefined ? 0.3 : L.y, L.z);
     scene.add(sp);
   }
-  (staff.waiter ? staff.waiter.group : serve.group).add(tag);   // لافتة «النادل» فوق النادل نفسه
+  // لافتة الاسم فوق راس كل واحد من الطقم — الاسم من ملف الأصوات، مش الدور
+  for (const who of ['waiter', 'waitress', 'manager']) {
+    const st = staff[who];
+    const g = st && st.group ? st.group : null;
+    if (!g) continue;
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(staffName(who), 256, 96, 'rgba(20,12,8,.75)', '#ffd9a0', 56), transparent: true }));
+    tag.scale.set(0.9, 0.34, 1); tag.position.set(0, 2.06, 0);
+    g.add(tag);
+  }
 
   // واجهة النادل الأساسي (النادلة) — هي اللي ui.js وmain.js بيتكلموا معاها
   const waiterWalkTo = (x, z) => serve.walkTo(x, z);
