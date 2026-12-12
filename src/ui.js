@@ -919,12 +919,14 @@ export function createUI(backend, hooks) {
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
     maybeIntro() {
       if (introShown || !backend.me()) return;
-      introShown = true;
       if (!el.sheet.hidden) return;
+      introShown = true;
       startWaiterIntro();
     },
     start() {
       if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); }
+      // النادل يستقبل العضو أول ما جلسته تجهز (الجلسة بتترجع بعد لحظة من تحميل الصفحة)
+      const t = setInterval(() => { if (introShown || !backend.me()) return; clearInterval(t); api.maybeIntro(); }, 500);
     },
     open(t) { el.sheet.hidden = false; hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
