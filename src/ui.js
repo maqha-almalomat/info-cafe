@@ -720,7 +720,7 @@ export function createUI(backend, hooks) {
     saveSeen();
   }
 
-  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['bets', '⚖️ الرهانات'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -751,7 +751,7 @@ export function createUI(backend, hooks) {
         );
       },
       mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), bets: () => betsTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     applyFilter();   // لو فيه كلمة بحث مكتوبة، تفضل شغالة بعد أي تحديث للشاشة
@@ -1258,6 +1258,64 @@ export function createUI(backend, hooks) {
           if (ok) render();
         } }, 'غيّر كلمة المرور')),
       note('نسيت كلمتك الحالية؟ رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، ويبعتها لك بنفسه.')];
+  }
+
+  // ===== الرهانات: سالم بيفتح، العضو بيحجز، كمال بيسجّل النتيجة =====
+  let betsData = null, betForm = { question: '', kind: 'yesno', prediction: '', amount: 5 };
+  function betsTab() {
+    const out = [];
+    const chair = !!(backend.isChair && backend.isChair());
+    if (betsData == null) {
+      out.push(note('بنجيب الرهانات...'));
+      backend.betsList().then(b => { betsData = b || []; render(); }).catch(() => { betsData = []; });
+      return out;
+    }
+    if (chair) {
+      const q = h('input', { placeholder: 'سؤال الرهان (له إجابة قاطعة)', value: betForm.question });
+      const kind = h('select', {}, h('option', { value: 'yesno' }, 'نعم / لا'), h('option', { value: 'number' }, 'رقم'));
+      out.push(h('div', { class: 'form' }, h('label', {}, 'رهان جديد من سالم'), q, kind,
+        h('button', { class: 'btn', onclick: async () => {
+          const ok = await run(async () => { await backend.betCreate(q.value, kind.value); betsData = await backend.betsList(); }, 'اتفتح الرهان');
+          betForm.question = '';
+          if (ok) render();
+        } }, 'افتح الرهان')));
+    }
+    if (!betsData.length) { out.push(note('مفيش رهانات دلوقتي.')); return out; }
+    for (const b of betsData) {
+      const mine = b.mine;
+      const statusLabel = { open: 'مفتوح', closed: 'مقفول — مستني النتيجة', settled: 'خلص', void: 'اتلغى' }[b.status] || b.status;
+      out.push(h('div', { class: 'card' },
+        h('div', { class: 'cardhead' }, h('b', {}, b.question), h('span', { class: 'st' }, statusLabel)),
+        h('div', { class: 'meta' }, `المجموع ${b.total} نقطة • ${b.players} لاعب`),
+        mine ? h('div', {}, `حجزك: ${mine.prediction} — ${mine.amount} نقطة`) : null,
+        b.status === 'settled' ? h('div', { class: 'answer' }, 'الإجابة: ' + (b.answer || '—')) : null));
+      if (b.status === 'open' && !mine) {
+        if (b.kind === 'yesno') {
+          out.push(h('div', { class: 'rulerow' },
+            h('button', { class: 'btn small', onclick: () => stake(b, 'نعم') }, 'نعم'),
+            h('button', { class: 'btn small', onclick: () => stake(b, 'لا') }, 'لا')));
+        } else {
+          const pred = h('input', { placeholder: 'توقّعك (رقم)', inputmode: 'numeric' });
+          out.push(h('div', { class: 'rulerow' }, pred, h('button', { class: 'btn small', onclick: () => stake(b, pred.value) }, 'حجز')));
+        }
+      }
+      if (chair && b.status === 'open') {
+        out.push(h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.betClose(b.id); betsData = await backend.betsList(); }, 'اتقفل الرهان'); render(); } }, 'اقفل الرهان'));
+      }
+      if (chair && (b.status === 'open' || b.status === 'closed')) {
+        const ans = h('input', { placeholder: 'الإجابة الصحيحة', value: '' });
+        out.push(h('div', { class: 'rulerow' }, ans,
+          h('button', { class: 'btn small', onclick: async () => { await run(async () => { const r = await backend.betSettle(b.id, ans.value); betsData = await backend.betsList(); toast('اتسجلت النتيجة — كسبانين: ' + ((r && r.winners) || 0)); }, 'اتسجلت النتيجة'); render(); } }, 'سجّل النتيجة'),
+          h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.betVoid(b.id); betsData = await backend.betsList(); }, 'اتلغى الرهان ورجعت الحجوزات'); render(); } }, 'إلغاء')));
+      }
+    }
+    return out;
+  }
+  async function stake(b, prediction) {
+    const amount = Number(prompt('تحجز كام نقطة؟ (من 5 لـ 50)', String(betForm.amount || 5)));
+    if (!amount) return;
+    await run(async () => { await backend.betStake(b.id, prediction, amount); betsData = await backend.betsList(); }, 'اتحجز توقعك');
+    render();
   }
 
   // ===== الهوية: جدول مقفول، رئيس المجلس بس بيقراه، وكل قراءة بتتسجل =====

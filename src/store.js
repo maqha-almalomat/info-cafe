@@ -604,6 +604,13 @@ export class SupabaseBackend {
   async identityRead(id) { return await this.client.rpc('cafe_identity_read', { p_profile_id: id }); }
   async identityAudit() { return await this.client.rpc('cafe_identity_audit', { p_limit: 50 }); }
   async identityMissing() { return await this.client.rpc('cafe_identity_missing'); }
+  // الرهانات (باب سالم): القاعدة هي اللي بتحمي النقاط، والدفتر هو اللي بيتحرك
+  async betsList() { return await this.client.rpc('cafe_bets_list'); }
+  async betCreate(question, kind) { return await this.client.rpc('cafe_bet_create', { p_question: question, p_kind: kind || 'yesno' }); }
+  async betStake(id, prediction, amount) { const r = await this.client.rpc('cafe_bet_stake', { p_bet_id: id, p_prediction: prediction, p_amount: Number(amount) }); await this.refresh(); return r; }
+  async betClose(id) { return await this.client.rpc('cafe_bet_close', { p_bet_id: id }); }
+  async betSettle(id, answer) { const r = await this.client.rpc('cafe_bet_settle', { p_bet_id: id, p_answer: answer }); await this.refresh(); return r; }
+  async betVoid(id) { const r = await this.client.rpc('cafe_bet_void', { p_bet_id: id }); await this.refresh(); return r; }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {
