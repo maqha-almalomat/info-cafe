@@ -313,6 +313,22 @@ export function createWorld(container, opts = {}) {
     opts.waiterYaw !== undefined ? opts.waiterYaw : 0,
     opts.waiterTint !== undefined ? opts.waiterTint : 0xf2e4d2);
 
+  // بديل خفيف لمجسمات الطقم في الوضع الخفيف: تلات مجسمات صغيرة بأشكال ومادة مشتركة
+  // (٩ نداءات رسم للطقم كله) بدل ما الشخصيات تبقى غير موجودة واللافتة والكلام يبقوا معلّقين في الهوا.
+  const standGeo = {
+    legs: new THREE.CylinderGeometry(0.09, 0.08, 0.82, 8),
+    torso: new THREE.CylinderGeometry(0.2, 0.17, 0.62, 10),
+    head: new THREE.SphereGeometry(0.135, 12, 10),
+  };
+  function standIn() {
+    const g = new THREE.Group();
+    const legs = new THREE.Mesh(standGeo.legs, pants); legs.position.y = 0.41; g.add(legs);
+    const torso = new THREE.Mesh(standGeo.torso, shirt); torso.position.y = 1.13; g.add(torso);
+    const head = new THREE.Mesh(standGeo.head, skin); head.position.y = 1.62; g.add(head);
+    g.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = true; } });
+    return g;
+  }
+
   // مجسم ثابت (بدون هيكل عظمي) — زي نادل Mint: بيقف مكانه وحركته بالكود
   const statics = [];
   const staff = { waiter: null, waitress: null, manager: null };   // مراجع الطقم الثابت (للأنشور والكاميرا)
@@ -322,7 +338,11 @@ export function createWorld(container, opts = {}) {
     g.rotation.y = yaw;
     scene.add(g);
     const st = { group: g, model: null, ready: false, baseY: 0 };
-    (LITE ? new Promise(() => {}) : loadGltf(modelName)).then(root => {
+    if (LITE) {
+      // الوضع الخفيف: مجسم الطقم مش بيتحمّل أصلًا، فبنحط الشكل البسيط مكانه
+      g.add(standIn()); st.ready = true; statics.push(st); return st;
+    }
+    loadGltf(modelName).then(root => {
       if (!root) return;
       const r = root.scene;
       r.updateMatrixWorld(true);
