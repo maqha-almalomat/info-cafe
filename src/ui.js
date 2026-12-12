@@ -763,7 +763,9 @@ export function createUI(backend, hooks) {
     const halfW = Math.min(180, W * 0.39);
     const x = Math.max(halfW + 6, Math.min(W - halfW - 6, anchor.x));
     const bh = wBubble.offsetHeight || 200;   // الفقاعة تقف كاملة على الشاشة، حتى لو طويلة على الموبايل
-    const y = Math.max(bh + 10, Math.min(H - 40, anchor.y));
+    const topEl = document.querySelector('#hud .top');
+    const topPad = (topEl ? topEl.offsetHeight : 48) + 18;   // ما نغطيش الشريط العلوي
+    const y = Math.max(bh + topPad, Math.min(H - 40, anchor.y));
     wBubble.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
     wBubble.classList.toggle('behind', !anchor.visible);
   }
