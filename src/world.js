@@ -5,7 +5,7 @@ import THREE from './three.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, deinterleaveGeometry } from '../vendor/addons/utils/BufferGeometryUtils.js';
 import { RGBELoader } from '../vendor/addons/loaders/RGBELoader.js';
-import { staffName } from './voices.js';
+import { staffName, staffTitle } from './voices.js';
 
 // موبايل: دقة أقل، من غير antialias، ومن غير ظلال افتراضيًا — الظلال والـ AA أغلى حاجة على GPU ضعيف
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|IEMobile/i.test(navigator.userAgent)
@@ -375,8 +375,8 @@ export function createWorld(container, opts = {}) {
     const st = staff[who];
     const g = st && st.group ? st.group : null;
     if (!g) continue;
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(staffName(who), 256, 96, 'rgba(20,12,8,.75)', '#ffd9a0', 56), transparent: true }));
-    tag.scale.set(0.9, 0.34, 1); tag.position.set(0, 2.06, 0);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(staffTitle(who), 512, 110, 'rgba(20,12,8,.75)', '#ffd9a0', 52), transparent: true }));
+    tag.scale.set(1.35, 0.29, 1); tag.position.set(0, 2.08, 0);
     g.add(tag);
   }
 

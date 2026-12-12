@@ -2,7 +2,7 @@
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 import { playStep, stopVoice } from './audio.js';
-import { VOICES, MENUS, line } from './voices.js';
+import { VOICES, MENUS, staffTitle, line } from './voices.js';
 import { cleanEmail } from './supabase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -696,7 +696,7 @@ export function createUI(backend, hooks) {
     if (!wBubble) return;
     wBubble.classList.toggle('mgr', wWho === 'manager');
     wBubble.classList.toggle('wtr', wWho === 'waitress');
-    if (bubWho) bubWho.textContent = VOICES[wWho].name + ' · ' + VOICES[wWho].label;
+    if (bubWho) bubWho.textContent = staffTitle(wWho);
   }
 
   function muteButton() {

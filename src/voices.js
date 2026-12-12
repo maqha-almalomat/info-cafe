@@ -191,6 +191,8 @@ export const VOICES = {
 
 // اسم كل شخصية في مكان واحد: تغيير الاسم هنا يغيّره في كل الموقع
 export const staffName = who => (VOICES[who] && VOICES[who].name) || '';
+// الصيغة اللي بتظهر فوق راس الشخصية وفي فقاعتها: الدور + الاسم
+export const staffTitle = who => { const v = VOICES[who]; return v ? v.label + ' ' + v.name : ''; };
 
 // سطر ثابت لكل طلب: نفس الشخصية تختار من كلامها هي فقط
 export function line(who, key, vars = {}) {
