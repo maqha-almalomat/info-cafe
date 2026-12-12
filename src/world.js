@@ -505,7 +505,10 @@ export function createWorld(container, opts = {}) {
   // نفس فكرة focusStaff، بس بنحدد منين نبص: نقطة ثابتة في أرض القاعة،
   // عشان الكاميرا ما تروحش جوه البار لو اللاعب واقف جنب حد تاني.
   function focusStaffAt(which = 'waiter', from) {
-    const p = headOf(which);
+    // النادل اللي بيمشي ويتكلم هو المقصود، مش المجسم الساكن
+    const p = which === 'waiter'
+      ? { x: serve.group.position.x, y: 1.95, z: serve.group.position.z }
+      : headOf(which);
     const dist = which === 'manager' ? 2.2 : 1.9;
     const ox = from && Number.isFinite(from.x) ? from.x : player.x;
     const oz = from && Number.isFinite(from.z) ? from.z : player.z;
