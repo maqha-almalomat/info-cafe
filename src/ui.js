@@ -886,7 +886,7 @@ export function createUI(backend, hooks) {
             h('button', { class: 'btn small ghost', onclick: () => ceremonyGo('mine') }, '📋 طلباتي'),
             h('button', { class: 'btn small', onclick: () => ceremonyGo('order') }, '📝 طلب جديد')));
       } else {
-        bubRow.replaceChildren(h('div', { class: 'bub-btns' }, muteButton()));
+        bubRow.replaceChildren();   // المراسم مالهاش صوت، فمفيش زر كتم
       }
       return;
     }
