@@ -840,9 +840,9 @@ export function createUI(backend, hooks) {
     if (wMode === 'tour') {
       const st = TOUR[tourStep] || TOUR[0];
       const dots = h('div', { class: 'bub-dots' }, ...TOUR.map((_, i) => h('i', { class: i === tourStep ? 'on' : '' })));
-      bubBody.replaceChildren(
-        h('p', { class: 'bub-text' }, st.text),
-        st.soon ? h('p', { class: 'hint' }, 'البند ده لسه مش جاهز — «قريبًا»') : null);
+      const body = [h('p', { class: 'bub-text' }, st.text)];
+      if (st.soon) body.push(h('p', { class: 'hint' }, 'البند ده لسه مش جاهز — «قريبًا»'));
+      bubBody.replaceChildren(...body);
       bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' },
         h('button', { class: 'btn small ghost', onclick: () => endGuide() }, 'توقّف'),
         h('button', { class: 'btn small', onclick: () => guideNext() }, tourStep === TOUR.length - 1 ? 'تمام' : 'التالي')));
@@ -958,7 +958,12 @@ export function createUI(backend, hooks) {
     tourStep++;
     if (tourStep >= TOUR.length) { endGuide(); return; }
     const who = tourWho();
-    if (who !== wWho) { setWho(who); hooks.focusStaff?.(who); }
+    if (who !== wWho) {
+      setWho(who);
+      hooks.focusStaff?.(who);
+      // كاميرا تانية بعد لحظة: لو الانزلاق الأول اتلغى أو اتعوق بحاجة في القاعة
+      setTimeout(() => { if (wMode === 'tour' && tourWho() === who) hooks.focusStaff?.(who); }, 900);
+    }
     renderBubble();
   }
   function endGuide() {
