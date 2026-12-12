@@ -1322,10 +1322,18 @@ export function createUI(backend, hooks) {
     const chair = !!(backend.isChair && backend.isChair());
     if (missionMine === 'loading') {
       out.push(note('بنجيب مهمتك...'));
-      backend.missionMy().then(m => { missionMine = m || null; render(); }).catch(() => { missionMine = null; });
+      // فشل التحميل مش معناه «مفيش مهمة»: لازم يبان فرق بين الاتنين
+      backend.missionMy().then(m => { missionMine = m || null; render(); }).catch(() => { missionMine = 'error'; render(); });
       return out;
     }
     if (!chair) {
+      if (missionMine === 'error') {
+        out.push(h('div', { class: 'card' },
+          h('div', { class: 'cardhead' }, h('b', {}, 'مهمتك السرية'), h('span', { class: 'st' }, 'مش عارفين نوصلها')),
+          h('div', {}, 'حصلت مشكلة وإحنا بنجيب مهمتك. ده مش معناه إن مفيش مهمة — جرّب تاني.'),
+          h('button', { class: 'btn', onclick: () => { missionMine = 'loading'; render(); } }, 'جرّب تاني')));
+        return out;
+      }
       if (!missionMine) {
         // مفيش مهمة لسه: بطاقة كاملة بدل سطر واحد على ورقة فاضية
         out.push(h('div', { class: 'card' },
