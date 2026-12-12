@@ -376,7 +376,9 @@ export function createWorld(container, opts = {}) {
     const g = st && st.group ? st.group : null;
     if (!g) continue;
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: label(staffTitle(who), 512, 110, 'rgba(20,12,8,.75)', '#ffd9a0', 52), transparent: true }));
-    tag.scale.set(1.35, 0.29, 1); tag.position.set(0, 2.08, 0);
+    // اللافتة أصغر وشايلة ناحية نص القاعة، عشان ما تتقطعش على حرف الشاشة
+    const inward = g.position.x === 0 ? 0 : -Math.sign(g.position.x) * 0.55;
+    tag.scale.set(1.05, 0.225, 1); tag.position.set(inward, 2.10, 0);
     g.add(tag);
   }
 
@@ -536,7 +538,9 @@ export function createWorld(container, opts = {}) {
       const d = Math.hypot(cx - player.x, cz - player.z);
       if (d < bd) { bd = d; a = ang; }
     }
-    const sx = tx + Math.cos(a) * SEAT_R, sz = tz + Math.sin(a) * SEAT_R;
+    // نقعد على الكرسي ونسيب مسافة زيادة عن التربيزة، عشان التربيزة تبان قدامك مش شرحة
+    const back = 0.42;
+    const sx = tx + Math.cos(a) * (SEAT_R + back), sz = tz + Math.sin(a) * (SEAT_R + back);
     // بيبص على التربيزة، وبيلف شوية ناحية البار عشان النادل يبان في الكادر
     let syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;
     const yawBar = Math.atan2(-(0 - sx), -(-3.6 - sz));
@@ -545,7 +549,7 @@ export function createWorld(container, opts = {}) {
     // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
     // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
     // القعدة: نبص على التربيزة وعلى اللي قدامنا في مستوى العين — مش على السقف
-    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.42, seatOnArrive: true, res }; });
+    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.34, seatOnArrive: true, res }; });
   }
   const standUp = () => { seated = false; };
   const isSeated = () => seated;

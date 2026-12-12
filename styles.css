@@ -27,7 +27,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* الـ blur خلف الشريط بيتحسب كل فريم فوق مشهد متحرك — على الديسكتوب بس */
 @media (min-width:900px) and (pointer:fine){.pill{backdrop-filter:blur(4px);background:rgba(18,11,8,.78)}}.pill.gold{color:var(--gold);font-weight:700}.btnlike{cursor:pointer}
 #hud.nav-on .hudbtn{background:rgba(18,11,8,.78);border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer}
-#dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,230,190,.7)}
+/* النقطة البيضا في نص الشاشة اتشالت (كانت بتتقري كأنها حاجة ملقوطة على الأرض) */
 #tip{position:absolute;bottom:calc(150px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(18,11,8,.7);padding:6px 12px;border-radius:999px;font-size:.85rem;color:var(--mut);white-space:nowrap}
 #use{position:absolute;bottom:calc(200px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--gold);color:#2a1608;border:0;border-radius:14px;padding:13px 20px;font-weight:800;font-size:1rem;pointer-events:auto}#use[hidden]{display:none}
 #mobile{position:fixed;inset:auto 0 0 0;z-index:6;pointer-events:none;height:150px}#mobile[hidden]{display:none}
