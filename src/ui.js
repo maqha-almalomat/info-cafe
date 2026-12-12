@@ -734,14 +734,33 @@ export function createUI(backend, hooks) {
       id === 'chats' && chatState().unread ? h('i', { class: 'badge' }, chatState().unread) : null,
       id === 'private' && priv && priv.invites ? h('i', { class: 'badge' }, priv.invites) : null,
       id === 'admin' && v.disputes.length ? h('i', { class: 'badge' }, v.disputes.length) : null)));
+    const dailyCard = () => {
+      if (!dailyState) return null;
+      return h('div', { class: 'daily' },
+        h('div', { class: 'daily-tag' }, '☀️ مهمة اليوم'),
+        h('p', { class: 'txt' }, dailyState.text),
+        h('div', { class: 'daily-row' },
+          h('span', { class: 'price' }, `${dailyState.points} نقطة`),
+          dailyState.mine
+            ? h('span', { class: 'meta' }, 'خلصتها النهارده ✓')
+            : h('button', { class: 'btn small', onclick: async () => {
+                await run(async () => {
+                  const r = await backend.dailyClaim();
+                  dailyState = await backend.dailyToday();
+                  toast('خلصت مهمة اليوم — خدت ' + ((r && r.points) || 0) + ' نقطة');
+                }, 'اتسجلت مهمة اليوم');
+                refreshDaily(); render();
+              } }, 'خلصتها')));
+    };
     const body = { order: () => orderTab(), board: () => {
-        if (!v.board.length) return [note('لا توجد طلبات مفتوحة الآن.')];
+        if (!v.board.length) return [dailyCard(), note('لا توجد طلبات مفتوحة الآن.')].filter(Boolean);
         const claim = r => h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب');
         const top = dailyTask(v.board);
         const rest = v.board.filter(r => !top || r.id !== top.id);
         return list(
+          dailyCard(),
           h('div', { class: 'daily', 'data-search': top.text },
-            h('div', { class: 'daily-tag' }, '☀️ مهمة اليوم'),
+            h('div', { class: 'daily-tag' }, '⭐ مهمة مقترحة'),
             h('p', { class: 'txt' }, top.text),
             h('div', { class: 'daily-row' },
               h('span', { class: 'price' }, `${top.price} نقطة`),
@@ -805,7 +824,7 @@ export function createUI(backend, hooks) {
     chip.classList.toggle('done', !!dailyState.mine);
     chip.textContent = dailyState.mine
       ? '✓ مهمة اليوم خلصت'
-      : `☀️ مهمة اليوم: ${dailyState.text} (+${dailyState.points})`;
+      : `☀️ مهمة اليوم (+${dailyState.points}) — دوس لما تخلّصها`;
   }
   document.addEventListener('click', async e => {
     const chip = e.target.closest && e.target.closest('#daily');
