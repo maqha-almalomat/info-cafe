@@ -1,5 +1,7 @@
 :root{--bg:#120b08;--panel:#1e130e;--panel2:#2a1b13;--line:#4a3222;--gold:#ffcf8a;--txt:#f3e6d3;--mut:#b49c84;--ok:#7fc79a;--bad:#e07a6a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#stage,#hud,#mobile,.pad button,.bub,.bub *{user-select:none;-webkit-user-select:none}
+#stage,#hud,#mobile,.pad button,.bub{-webkit-touch-callout:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overflow:hidden;touch-action:none}
 #stage{position:fixed;inset:0}#stage canvas{display:block;width:100%;height:100%}
 button,input,select,textarea{font:inherit;color:inherit}
