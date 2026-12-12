@@ -178,9 +178,9 @@ export function createWorld(container, opts = {}) {
     const l = new THREE.PointLight(0xffb866, LAMP_BASE, 7, 2); l.position.set(x, 2.95, z); scene.add(l); lamps.push(l);
   });
   // الضوء الرئيسي: وحده اللي بيرمي ظل، عشان الأداء على الموبايل
-  const key = new THREE.SpotLight(0xffc98a, 26, 14, 1.0, 0.55, 1.4); key.position.set(0, 4.1, -1.2); key.target.position.set(0, 0, -2.4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.02; scene.add(key); scene.add(key.target);
+  const key = new THREE.SpotLight(0xffc98a, 13, 14, 1.0, 0.8, 1.4); key.position.set(0, 4.1, -1.2); key.target.position.set(0, 0, -2.4); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.02; scene.add(key); scene.add(key.target);
   const spotTarget = new THREE.Object3D(); spotTarget.position.set(0, 0, -2.4); scene.add(spotTarget);
-  const spot = new THREE.SpotLight(0xffe3b8, 16, 9, 0.7, 0.6, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = spotTarget; scene.add(spot);
+  const spot = new THREE.SpotLight(0xffe3b8, 10, 9, 0.7, 0.75, 1.5); spot.position.set(0, 3.9, -2.5); spot.target = spotTarget; scene.add(spot);
   const boardLight = new THREE.SpotLight(0xfff0d0, 12, 7, 0.7, 0.5, 1.5); boardLight.position.set(-5.8, 3.9, 0); boardLight.target = board; scene.add(boardLight);
   // الموبايل مش بيحمّل الـ HDR، فبنعوّض الإضاءة المحيطة بضوء سماوي + ambient + تعريض أعلى
   const HEMI = LITE ? 1.1 : (IS_MOBILE ? 0.72 : 0.5);
