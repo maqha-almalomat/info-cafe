@@ -96,7 +96,7 @@ export function createUI(backend, hooks) {
 
   // شاشة كلمة مرور جديدة (بعد فتح لينك الاستعادة)
   function newPasswordBox() {
-    const pw = pwField('كلمة المرور الجديدة (6 أحرف على الأقل)', 'new-password');
+    const pw = pwField('كلمة المرور الجديدة (8 أحرف على الأقل، فيها حرف ورقم)', 'new-password');
     const pw2 = pwField('اكتبها مرة تانية', 'new-password');
     return authShell(
       h('p', { class: 'lead' }, 'اختار كلمة مرور جديدة لحسابك.'),
@@ -149,7 +149,7 @@ export function createUI(backend, hooks) {
     const name = h('input', { placeholder: 'الاسم', autocomplete: 'name' });
     const alias = h('input', { placeholder: 'الاسم المستعار (اللي هيظهر في المقهى)', maxlength: 20, autocomplete: 'off' });
     const mail = emailField(lastEmail);
-    const pw = pwField(signup ? 'كلمة المرور (6 أحرف على الأقل)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
+    const pw = pwField(signup ? 'كلمة المرور (8 أحرف على الأقل، فيها حرف ورقم)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
     const go = h('button', { class: 'btn', onclick: async () => {
       lastEmail = byEmail() ? mail.value.trim() : '';
@@ -697,10 +697,13 @@ export function createUI(backend, hooks) {
     return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('نقاط تجريبية مجانية، بلا قيمة نقدية في هذه المرحلة.'),
       ...(v.ledger.length ? v.ledger.map(e => h('div', { class: 'row' }, h('span', {}, names[e.reason] || e.reason), h('b', { class: e.to === backend.userId ? 'plus' : 'minus' }, (e.to === backend.userId ? '+' : '−') + e.amount), h('span', { class: 'meta' }, fmt(e.at)))) : [])];
   }
+  // نفس قاعدة الخادم: 8 أحرف على الأقل + حرف + رقم
+  const strongEnough = v => typeof v === 'string' && v.length >= 8 && /[A-Za-z]/.test(v) && /[0-9]/.test(v);
+
   // كلمة المرور من غير إيميل: العضو يغيّرها بنفسه بكلمته الحالية
   function passwordTab() {
     const cur = pwField('كلمة المرور الحالية');
-    const nw = pwField('كلمة المرور الجديدة (6 أحرف على الأقل)', 'new-password');
+    const nw = pwField('كلمة المرور الجديدة (8 أحرف على الأقل، فيها حرف ورقم)', 'new-password');
     const nw2 = pwField('اكتبها مرة تانية', 'new-password');
     return [
       note('تغيير كلمة المرور من هنا ما بيحتاجش إيميل: اكتب كلمتك الحالية والجديدة.'),
@@ -710,6 +713,7 @@ export function createUI(backend, hooks) {
         h('label', {}, 'تأكيد كلمة المرور الجديدة'), nw2,
         h('button', { class: 'btn', onclick: async () => {
           if (nw.value !== nw2.value) return toast('الكلمتين مش زي بعض.', true);
+          if (!strongEnough(nw.value)) return toast('كلمة المرور لازم 8 أحرف على الأقل وفيها حرف ورقم.', true);
           const ok = await run(() => backend.changePassword(cur.value, nw.value), 'اتغيرت كلمة المرور. استخدمها في الدخول من الآن.');
           if (ok) render();
         } }, 'غيّر كلمة المرور')),
@@ -721,7 +725,8 @@ export function createUI(backend, hooks) {
     out.push(h('h3', {}, 'دعوات الدخول'), h('button', { class: 'btn small', onclick: async () => { await run(async () => { const c = await backend.newInviteCode(); const link = `${location.origin}${location.pathname}?invite=${c}`; navigator.clipboard?.writeText(link).catch(() => { }); render(); }, 'نُسخ رابط الدعوة (يعمل مرة واحدة)'); } }, 'إنشاء رابط دعوة'));
     for (const i of v.invites.slice(0, 8)) out.push(h('div', { class: 'row' }, h('code', {}, i.code), h('span', { class: 'meta' }, i.usedBy ? 'مستخدم' : 'متاح'), i.usedBy ? null : h('button', { class: 'btn small ghost', onclick: () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}?invite=${i.code}`).then(() => toast('نُسخ الرابط')) }, 'نسخ')));
     // أعضاء المقهى: رئيس المجلس يعمل كلمة مرور جديدة ويبعتها للعضو بنفسه
-    out.push(h('h3', {}, 'أعضاء المقهى'));
+    out.push(h('h3', {}, 'أعضاء المقهى'),
+      note('أي كلمة مرور بتغيّرها هنا محتاجة كلمة مرورك إنت، وبتتسجل في سجل التدقيق.'));
     if (backend.membersList == null) {
       out.push(note('بنجيب قائمة الأعضاء...'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
@@ -732,7 +737,11 @@ export function createUI(backend, hooks) {
         out.push(h('div', { class: 'row' },
           h('span', {}, m.pseudonym, m.role === 'chair' ? ' (رئيس المجلس)' : ''),
           h('span', { class: 'meta' }, `${m.name} • ${m.points} نقطة • ${m.solved} مهمة`),
-          h('button', { class: 'btn small ghost', onclick: () => { if (confirm(`كلمة مرور جديدة لـ ${m.pseudonym}؟ كلمته القديمة هتبقى مش شغالة.`)) run(async () => { await backend.resetMemberPassword(m.id); render(); }, 'اتعملت كلمة مرور جديدة'); } }, 'كلمة مرور جديدة')));
+          h('button', { class: 'btn small ghost', onclick: () => {
+            const pw = prompt(`كلمة مرور جديدة لـ ${m.pseudonym}؟\nاكتب كلمة مرورك إنت (رئيس المجلس) للتأكيد:`);
+            if (pw == null) return;
+            run(async () => { await backend.resetMemberPassword(m.id, pw); render(); }, 'اتعملت كلمة مرور جديدة');
+          } }, 'كلمة مرور جديدة')));
       }
     }
     if (backend.lastPassword) {

@@ -4,6 +4,11 @@
 // الواجهة (ui.js) تتعامل مع نفس الدوال في الحالتين.
 import * as D from './domain.js';
 import { SupabaseClient, parseAuthRedirect, isEmail } from './supabase.js';
+
+// سياسة كلمة المرور (نفس قاعدة الخادم cafe_password_ok)
+export const strongPassword = v => typeof v === 'string' && v.length >= 8 && /[A-Za-z]/.test(v) && /[0-9]/.test(v);
+const PASSWORD_MSG = 'كلمة المرور لازم 8 أحرف على الأقل، وفيها حرف ورقم على الأقل.';
+
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL } from './config.js';
 
 const KEY = 'info_cafe_demo_v1';
@@ -46,7 +51,7 @@ export class LocalBackend {
   rank() { return D.rankOf(this.earned()); }
 
   async signUp({ name, password, inviteCode, pseudonym }) {
-    if (String(password || '').length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
+    if (!strongPassword(String(password || ''))) throw new D.CafeError('WEAK_PASSWORD', PASSWORD_MSG);
     const u = D.registerUser(this.state, { name, inviteCode }, this.now());
     const alias = String(pseudonym || '').trim();
     if (alias) { u.pseudonym = alias; this.state.users[u.id].pseudonym = alias; }
@@ -178,7 +183,7 @@ export class LocalBackend {
     const u = this.me();
     if (!u) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
     const pw = String(next || '');
-    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور الجديدة 6 أحرف على الأقل.');
+    if (!strongPassword(pw)) throw new D.CafeError('WEAK_PASSWORD', PASSWORD_MSG);
     const a = this.data.auth[u.id];
     if (!a || a.hash !== await hash(a.salt, String(current || ''))) throw new D.CafeError('WRONG_PASSWORD', 'كلمة المرور الحالية غلط.');
     const salt = rand(12);
@@ -190,7 +195,7 @@ export class LocalBackend {
   async attachMedia() { return []; }
   async mediaFor() { return []; }
 
-  async resetMemberPassword(id) {
+  async resetMemberPassword(id, currentPassword) {
     if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'هذا الإجراء لرئيس المجلس فقط.');
     const u = this.state.users[id];
     if (!u) throw new D.CafeError('NO_USER', 'العضو غير موجود.');
@@ -405,7 +410,7 @@ export class SupabaseBackend {
     if (nm.length < 2) throw new D.CafeError('BAD_NAME', 'اكتب اسمك (حرفين على الأقل).');
     if (alias.length < 2 || alias.length > 20) throw new D.CafeError('BAD_ALIAS', 'الاسم المستعار من 2 إلى 20 حرفًا.');
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب بريدك صح، مثل name@gmail.com.');
-    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
+    if (!strongPassword(pw)) throw new D.CafeError('WEAK_PASSWORD', PASSWORD_MSG);
     const invite = String(inviteCode || '').trim().toUpperCase();
     // نفحص الدعوة قبل إنشاء أي حساب، حتى لا نترك حسابات ناقصة
     const st = await this.client.rpc('cafe_invite_status', { p_code: invite }, { anon: true });
@@ -427,7 +432,27 @@ export class SupabaseBackend {
   async signIn({ email, password }) {
     const mail = String(email || '').trim().toLowerCase();
     if (!isEmail(mail)) throw new D.CafeError('BAD_EMAIL', 'اكتب البريد اللي سجّلت بيه، مثل name@gmail.com.');
-    await this.client.signInWithPassword(mail, String(password || ''));
+
+    // قفل المحاولات: بنسأل الخادم الأول (هو اللي بيعدّ وبيقفل، مش المتصفح)
+    let gate = null;
+    try { gate = await this.client.rpc('cafe_login_check', { p_email: mail }); } catch { gate = null; }
+    if (gate && gate.allowed === false) throw new D.CafeError('LOCKED', gate.message || 'محاولات كتير غلط، جرّب بعد شوية.');
+
+    try {
+      await this.client.signInWithPassword(mail, String(password || ''));
+    } catch (e) {
+      let msg = 'البريد أو كلمة المرور غير صحيحة.';
+      try {
+        const r = await this.client.rpc('cafe_login_failed', { p_email: mail });
+        if (r && typeof r.remaining === 'number' && r.remaining <= 2) {
+          msg = r.remaining > 0
+            ? `البريد أو كلمة المرور غير صحيحة. فاضل ${r.remaining} محاولة قبل ما الحساب يتقفل 15 دقيقة.`
+            : 'البريد أو كلمة المرور غير صحيحة. الحساب اتقفل 15 دقيقة.';
+        }
+      } catch { /* لو العدّ فشل، الرسالة الافتراضية */ }
+      throw new D.CafeError('BAD_LOGIN', msg);
+    }
+    try { await this.client.rpc('cafe_login_ok', { p_email: mail }); } catch { /* مش حرج */ }
     let v = null;
     try { v = await this.refresh(); } catch { v = null; }
     if (!v || !v.me) {
@@ -478,7 +503,7 @@ export class SupabaseBackend {
   // بعد فتح لينك الاستعادة: يضع كلمة المرور الجديدة ويدخل المقهى
   async setNewPassword(password) {
     const pw = String(password || '');
-    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور 6 أحرف على الأقل.');
+    if (!strongPassword(pw)) throw new D.CafeError('WEAK_PASSWORD', PASSWORD_MSG);
     await this.client.updatePassword(pw);
     this.recovery = false;
     await this.refresh();
@@ -565,14 +590,14 @@ export class SupabaseBackend {
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {
     const pw = String(next || '');
-    if (pw.length < 6) throw new D.CafeError('BAD_PASSWORD', 'كلمة المرور الجديدة 6 أحرف على الأقل.');
+    if (!strongPassword(pw)) throw new D.CafeError('WEAK_PASSWORD', PASSWORD_MSG);
     await this.client.rpc('cafe_change_own_password', { p_current: String(current || ''), p_new: pw });
     return true;
   }
 
   // رئيس المجلس يعمل كلمة مرور جديدة لعضو، وتظهر مرة واحدة عشان يبعتها له بنفسه
-  async resetMemberPassword(id) {
-    const r = await this.client.rpc('cafe_reset_member_password', { p_id: id });
+  async resetMemberPassword(id, currentPassword) {
+    const r = await this.client.rpc('cafe_reset_member_password', { p_id: id, p_current: String(currentPassword || '') });
     this.lastPassword = r;
     try { await this.loadMembers(); } catch { /* القائمة تتحدّث في المرة الجاية */ }
     return r;
