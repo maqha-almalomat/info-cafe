@@ -24,7 +24,14 @@ function updateHud() {
   $('waiterFab').hidden = !me;
   if (me) {
     const rank = backend.rank ? backend.rank() : '';
-    $('who').textContent = (me.pseudonym || me.name) + (rank ? ' • ' + rank : '') + (me.role === 'chair' ? ' • رئيس المجلس' : '');
+    // على الموبايل: الاسم المستعار + كلمة الدور بس (من غير نقط قبلها)، والرتبة تتحول للبوب أب
+    const roleWord = me.role === 'chair' ? 'رئيس' : 'عضو';
+    const nameSpan = document.createElement('span'); nameSpan.className = 'who-name'; nameSpan.textContent = me.pseudonym || me.name;
+    const rankSpan = document.createElement('span'); rankSpan.className = 'who-rank'; rankSpan.textContent = rank ? ' • ' + rank : '';
+    const roleSpan = document.createElement('span'); roleSpan.className = 'who-role'; roleSpan.textContent = ' • ' + roleWord;
+    const roleLong = document.createElement('span'); roleLong.className = 'who-role-long';
+    roleLong.textContent = me.role === 'chair' ? ' • رئيس المجلس' : ' • عضو';
+    $('who').replaceChildren(nameSpan, rankSpan, roleSpan, roleLong);
     $('pts').textContent = backend.points() + ' نقطة';
     const pr = backend.presence ? backend.presence() : null, box = $('present');
     const names = pr && pr.members ? pr.members.map(m => (m.me ? 'أنت' : m.pseudonym)) : [];

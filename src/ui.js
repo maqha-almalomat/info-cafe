@@ -689,11 +689,12 @@ export function createUI(backend, hooks) {
     if (!wBubble) return;
     if (wMode === 'menu') {
       const items = WAITER_MENU.map(m => h('button', { class: 'bub-item', onclick: () => pickMenu(m) }, m.label));
+      // السطر الإرشادي تحت المنيو في سطر لوحده، بعيد عن حدود الفقاعة
       bubBody.replaceChildren(
         h('p', { class: 'bub-text' }, menuText()),
-        h('div', { class: 'bub-menu' }, ...items));
+        h('div', { class: 'bub-menu' }, ...items),
+        h('p', { class: 'meta bub-note' }, 'اختار من فوق، أو اقفل واتمشى في المكان.'));
       bubRow.replaceChildren(
-        h('span', { class: 'meta bub-note' }, 'اختار من فوق، أو اقفل واتمشى في المكان.'),
         h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'إغلاق'));
       return;
     }
