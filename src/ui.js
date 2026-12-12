@@ -1265,9 +1265,20 @@ export function createUI(backend, hooks) {
       out.push(note('لا يوجد أعضاء غيرك.'));
     } else {
       for (const m of backend.members) {
+        // صف رئيس المجلس نفسه: مفيش تعطيل ومفيش حذف — ما يقفلش نفسه برّه
+        const isChair = m.role === 'chair';
+        const state = m.deleted ? ' — محذوف' : (m.disabled ? ' — معطّل' : '');
         out.push(h('div', { class: 'row' },
-          h('span', {}, m.pseudonym, m.role === 'chair' ? ' (رئيس المجلس)' : ''),
+          h('span', {}, m.pseudonym, isChair ? ' (رئيس المجلس)' : '', state),
           h('span', { class: 'meta' }, `${m.name} • ${m.points} نقطة • ${m.solved} مهمة`),
+          ...(isChair ? [] : [
+            h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.setMemberDisabled(m.id, !m.disabled); render(); }, m.disabled ? 'رجع يفتح تاني' : 'اتعطّل، ما يقدرش يدخل') }, m.disabled ? 'تفعيل' : 'تعطيل'),
+            h('button', { class: 'btn small ghost', onclick: () => {
+              const typed = prompt(`حذف نهائي لـ «${m.pseudonym}»؟\nاكتب الاسم المستعار بالحرف للتأكيد:`);
+              if (typed == null) return;
+              if (typed.trim() !== m.pseudonym) { toast('الاسم مش مطابق — ما اتحذفش حاجة.', true); return; }
+              run(async () => { await backend.deleteMember(m.id, typed.trim()); render(); }, 'اتحذف نهائيًا');
+            } }, 'حذف نهائي')]),
           h('button', { class: 'btn small ghost', onclick: () => {
             const pw = prompt(`كلمة مرور جديدة لـ ${m.pseudonym}؟\nاكتب كلمة مرورك إنت (رئيس المجلس) للتأكيد:`);
             if (pw == null) return;

@@ -593,7 +593,11 @@ export class SupabaseBackend {
   // ---------- كلمة المرور من غير إيميل ----------
   // قائمة الأعضاء (رئيس المجلس فقط — القاعدة ترفض غيره)
   // membersList (من غير this) هي دالة rpc للأعضاء؛ نتيجة التحميل بتتخزن في this.members
-  async loadMembers() { this.members = await this.client.rpc('cafe_members'); return this.members; }
+  async loadMembers() { this.members = await this.client.rpc('cafe_members_admin'); return this.members; }
+  // تعطيل/تفعيل وحذف نهائي — القاعدة نفسها بترفض أي حد غير رئيس المجلس
+  async setMemberDisabled(id, disabled) { const r = await this.client.rpc('cafe_member_set_disabled', { p_target: id, p_disabled: !!disabled }); await this.loadMembers(); return r; }
+  async deleteMember(id, confirmText) { const r = await this.client.rpc('cafe_member_delete', { p_target: id, p_confirm: String(confirmText || '') }); await this.loadMembers(); return r; }
+  async adminAudit() { return await this.client.rpc('cafe_admin_audit', { p_limit: 50 }); }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {
