@@ -86,9 +86,12 @@ for (const [id, f, s] of [['mFwd', 1, 0], ['mBack', -1, 0], ['mLeft', 0, -1], ['
 addEventListener('contextmenu', e => { if (e.target.closest('#stage, #mobile, #hud, button, .waiter-bub')) e.preventDefault(); });
 stage.addEventListener('selectstart', e => e.preventDefault());
 
-// قائمة التفاصيل في الشريط العلوي (الموبايل)
-$('hudMoreBtn').addEventListener('click', e => { e.stopPropagation(); $('hudMore').classList.toggle('open'); });
-addEventListener('click', e => { if (!e.target.closest('#hudMore, #hudMoreBtn')) $('hudMore').classList.remove('open'); });
+// قائمة التفاصيل في الشريط العلوي (الموبايل) — بحماية لو الصفحة نسخة قديمة
+const moreBtn = $('hudMoreBtn'), moreBox = $('hudMore');
+if (moreBtn && moreBox) {
+  moreBtn.addEventListener('click', e => { e.stopPropagation(); moreBox.classList.toggle('open'); });
+  addEventListener('click', e => { if (!e.target.closest('#hudMore, #hudMoreBtn')) moreBox.classList.remove('open'); });
+}
 
 let last = performance.now();
 function loop(now) {
