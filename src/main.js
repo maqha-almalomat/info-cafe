@@ -138,7 +138,7 @@ if (/[?&]perf=1/.test(location.search)) {
 
 // PWA: تسجيل الـservice worker عشان الموقع يتثبت كتطبيق ويفتح لو النت فصل
 if ('serviceWorker' in navigator) {
-  addEventListener('load', () => {
+  const startSW = () => {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       // نسخة جديدة مسكت الصفحة: نعمل reload واحد بس عشان التحديث يظهر من غير ما حد يعمل حاجة
@@ -148,5 +148,8 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { updateViaCache: 'none' })
       .then(reg => reg.update())
       .catch(() => { /* مش حرج: الموقع بيفضل شغال عادي */ });
-  });
+  };
+  // الموديول ممكن يشتغل بعد ما حدث load يكون خلص (boot.js بيحمّله متأخر)
+  if (document.readyState === 'complete') startSW();
+  else addEventListener('load', startSW, { once: true });
 }
