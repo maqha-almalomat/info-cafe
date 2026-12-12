@@ -1,6 +1,7 @@
 
 import { createBackend } from './store.js';
 import { createUI } from './ui.js';
+import { staffName } from './voices.js';
 
 const $ = id => document.getElementById(id);
 let storage = null; try { storage = window.localStorage; storage.getItem('x'); } catch { storage = null; }
@@ -28,6 +29,9 @@ async function bootWorld() {
     const m = await import('./world.js');
     SPOTS = m.SPOTS;
     Object.assign(world, m.createWorld($('stage'), { lite }), { ready: true });
+    // سطر التلميح بيسمّي الناس اللي في القاعة (الأسماء من ملف الأصوات)
+    const names = ['waiter', 'waitress', 'manager'].map(w => staffName(w)).filter(Boolean);
+    if (names.length) $('tip').textContent = 'اقترب من ' + names.join(' أو ') + '، أو من لوحة المهام';
     $('qual').value = 'medium';
   } catch (e) {
     worldBooting = false;
@@ -46,6 +50,7 @@ const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').cla
   anchorFor: who => world.staffAnchor?.(who),
   worldReady: () => !!world.ready,
   focusManager: () => world.focusManager?.(),
+  focusStaff: who => world.focusStaff?.(who),
   standUp: () => world.standUp?.(),
   waiterSpotAtTable: i => world.waiterSpotAtTable?.(i),
   setTableBadge: (i, t) => world.setTableBadge?.(i, t) });
@@ -83,8 +88,12 @@ function updateHud() {
   }
   ui.maybeIntro?.();
 }
-// النادل: لو عندك رسائل جديدة يفتح الدردشة، وإلا يفتح طلب جديد
-const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open(backend.chat && backend.chat().unread ? 'chats' : 'order'); };
+
+const interact = () => {
+  if (ui.isOpen() || !backend.me()) return;
+  if (near === 'board') { ui.open('board'); return; }
+  if (near) ui.talkTo?.(near);   // أي حد من الطقم: بيفتح كلامه هو
+};
 $('use').addEventListener('click', interact);
 // $('goWaiter').addEventListener('click', () => { ui.waiterMenu(); });
 $('waiterFab').addEventListener('click', () => { ui.waiterMenu(); });

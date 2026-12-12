@@ -2,7 +2,7 @@
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 import { playStep, stopVoice } from './audio.js';
-import { VOICES, line } from './voices.js';
+import { VOICES, MENUS, line } from './voices.js';
 import { cleanEmail } from './supabase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -669,22 +669,10 @@ export function createUI(backend, hooks) {
   const isMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
   const setMuted = v => { try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch { /* التخزين غير متاح */ } };
   // قائمة النادل: كل المداخل من عنده، والشريط الجانبي مش هو المدخل
-  const WAITER_MENU = [
-    { label: '📖 اشرحلي المكان', act: 'tour' },
-    { label: '🎬 عيد المراسم', act: 'ceremony' },
-    { label: '📝 طلب جديد', tab: 'order' },
-    { label: '📌 لوحة المهام', tab: 'board' },
-    { label: '📋 طلباتي', tab: 'mine' },
-    { label: '🗂️ مهامي', tab: 'tasks' },
-    { label: '💬 الدردشة', tab: 'chats' },
-    { label: '🗣️ الدردشة العامة', tab: 'lounge' },
-    { label: '🏆 الإنجاز', tab: 'rank' },
-    { label: '🪪 بطاقتي', tab: 'card' },
-    { label: '🎩 المدير', act: 'manager' },
-  ];
-  let wMode = 'menu';
+
+  let wMode = 'service';
   let wWho = 'waiter';      // مين اللي بيتكلم في الفقاعة: waiter / waitress / manager
-  let noteText = '';        // نص وضع الملاحظة (ترحيب النادلة مثلًا)
+  let svcKey = '';          // البند المختار من لستة الشخصية
   let introStarted = false;
   let waiterStep = -1;
   let wBubble = null, bubBody = null, bubRow = null, bubWho = null;
@@ -708,7 +696,7 @@ export function createUI(backend, hooks) {
     if (!wBubble) return;
     wBubble.classList.toggle('mgr', wWho === 'manager');
     wBubble.classList.toggle('wtr', wWho === 'waitress');
-    if (bubWho) bubWho.textContent = VOICES[wWho].label;
+    if (bubWho) bubWho.textContent = VOICES[wWho].name + ' · ' + VOICES[wWho].label;
   }
 
   function muteButton() {
@@ -737,33 +725,19 @@ export function createUI(backend, hooks) {
       }
       return;
     }
-    if (wMode === 'manager') {
-      const items = MGR_TOPICS.map(t => h('button', {
-        class: 'bub-item' + (mgrTopic === t.key ? ' sel' : ''),
-        onclick: () => { mgrTopic = t.key; renderBubble(); },
-      }, t.label));
+    if (wMode === 'service') {
+      const list = MENUS[wWho] || [];
+      const items = list.map(it => h('button', {
+        class: 'bub-item' + (svcKey === it.key ? ' sel' : ''),
+        onclick: () => pickService(it),
+      }, it.label));
       bubBody.replaceChildren(
-        h('p', { class: 'bub-text' }, managerText()),
+        h('p', { class: 'bub-text' }, svcKey ? serviceAnswer() : serviceGreeting()),
         h('div', { class: 'bub-menu' }, ...items));
-      bubRow.replaceChildren(
-        h('button', { class: 'btn small ghost', onclick: () => showMenu() }, 'رجوع للنادل'),
-        h('div', { class: 'bub-btns' }, h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'إغلاق')));
-      return;
-    }
-    if (wMode === 'note') {
-      bubBody.replaceChildren(h('p', { class: 'bub-text' }, noteText));
-      bubRow.replaceChildren(h('div', { class: 'bub-btns' }, h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'تمام')));
-      return;
-    }
-    if (wMode === 'menu') {
-      const items = WAITER_MENU.map(m => h('button', { class: 'bub-item', onclick: () => pickMenu(m) }, m.label));
-      // السطر الإرشادي تحت المنيو في سطر لوحده، بعيد عن حدود الفقاعة
-      bubBody.replaceChildren(
-        h('p', { class: 'bub-text' }, menuText()),
-        h('div', { class: 'bub-menu' }, ...items),
-        h('p', { class: 'meta bub-note' }, 'اختار من فوق، أو اقفل واتمشى في المكان.'));
-      bubRow.replaceChildren(
-        h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'إغلاق'));
+      const row = [];
+      if (svcKey) row.push(h('button', { class: 'btn small ghost', onclick: () => { svcKey = ''; renderBubble(); } }, 'رجوع'));
+      row.push(h('div', { class: 'bub-btns' }, h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'إغلاق')));
+      bubRow.replaceChildren(...row);
       return;
     }
     const dots = h('div', { class: 'bub-dots' }, ...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
@@ -791,16 +765,43 @@ export function createUI(backend, hooks) {
     if (!isMuted()) playStep(waiterStep + 1);
   }
 
-  // النادل يوديك على قسم: الفقاعة تقفل، والشريط الجانبي يظهر
-  function pickMenu(item) {
-    if (item.act === 'tour') { startSteps(); return; }
-    if (item.act === 'ceremony') { startCeremony(); return; }
-    if (item.act === 'manager') { showManager(); return; }
-    stopVoice();
-    hooks.setWaiterTalking?.(false);
-    hideBubble();
-    hooks.nav?.(true);
-    api.open(item.tab);
+  // ===== خدمة كل شخصية: اللستة بتاعة اللي بيعمله هو =====
+  function serviceGreeting() {
+    if (wWho === 'manager') return line('manager', 'greet', { me: VOICES.manager.name }) + ' ' + line('manager', 'accountability');
+    if (wWho === 'waitress') {
+      const v = (backend.view && backend.view()) || {};
+      const last = (v.mine || []).find(r => r && r.text);
+      return line('waitress', 'greet', { me: VOICES.waitress.name }) + ' ' + (last
+        ? line('waitress', 'reminderLast', { last: String(last.text).slice(0, 40) })
+        : line('waitress', 'followUp'));
+    }
+    return line('waiter', 'menu', { name: meName() || 'عضو' });
+  }
+  // رد صاحب المكان على البند المختار — بكلامه هو. اللي مش مبني بيقول إنه مش مبني.
+  function serviceAnswer() {
+    const it = (MENUS[wWho] || []).find(x => x.key === svcKey);
+    if (!it) return serviceGreeting();
+    const alias = meName() || '—';
+    const vars = { n: backend.points(), p: alias, me: VOICES[wWho].name, name: alias };
+    let t = it.line ? line(wWho, it.line, vars) : '';
+    if (!t) t = serviceGreeting();
+    if (!it.ready) t += ' ' + line(wWho, 'notReady');
+    return t;
+  }
+  function pickService(it) {
+    if (it.act === 'tour') { startSteps(); return; }
+    if (it.act === 'ceremony') { startCeremony(); return; }
+    if (it.act === 'manager') { showService('manager'); return; }
+    if (it.tab) {
+      stopVoice();
+      hooks.setWaiterTalking?.(false);
+      hideBubble();
+      hooks.nav?.(true);
+      api.open(it.tab);
+      return;
+    }
+    svcKey = it.key;
+    renderBubble();
   }
 
   function hideBubble() {
@@ -832,7 +833,7 @@ export function createUI(backend, hooks) {
 
   function ceremonyText() {
     const who = meName();
-    if (cerStep === 0) return line('waiter', who ? 'greetName' : 'greet', { name: who });
+    if (cerStep === 0) return line('waiter', who ? 'greetName' : 'greet', { name: who, me: VOICES.waiter.name });
     if (cerStep === 1) return line('waiter', 'ceremonyIntro');
     if (cerStep === 2) return line('waiter', 'ceremonyAsk');
     return line('waiter', 'later');
@@ -912,7 +913,7 @@ export function createUI(backend, hooks) {
   // رجوع النادل بعد «مش دلوقتي» — سؤال هادي، مرة واحدة بس
   function ceremonyReturn() {
     if (!backend.me() || api.isOpen()) return;
-    if (wBubble && wBubble.classList.contains('show') && wMode !== 'note') return;
+    if (wBubble && wBubble.classList.contains('show')) return;
     buildBubble();
     setWho('waiter');
     wMode = 'ceremony'; cerStep = 2; cerReturned = true;
@@ -921,71 +922,27 @@ export function createUI(backend, hooks) {
     renderBubble();
   }
 
-  // ===== المدير: النقاط والرهانات والهوية والمهام السرية =====
-  let mgrTopic = '';
-  const MGR_TOPICS = [
-    { key: 'points', label: '💰 النقاط' },
-    { key: 'bets', label: '⚖️ الرهانات' },
-    { key: 'identity', label: '🪪 الهوية' },
-    { key: 'secretTask', label: '🔒 مهمة سرية' },
-  ];
-  function showManager() {
+  // الباب الواحد للكلام مع أي حد من الطقم
+  function showService(who, opts = {}) {
     buildBubble();
-    setWho('manager');
-    wMode = 'manager'; mgrTopic = '';
+    setWho(who);
+    wMode = 'service'; svcKey = '';
     wBubble.classList.remove('pinned');
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
-    hooks.focusManager?.();
+    hooks.focusStaff?.(who);
     renderBubble();
+    if (opts.autoHide) setTimeout(() => { if (wMode === 'service' && !svcKey) hideBubble(); }, opts.autoHide);
   }
-  // كل بند بيجاوب بصوت المدير نفسه. اللي لسه مش مبني بيقول إنه مش مبني بكلامه هو،
-  // مش برسالة عامة — وده اللي اتفقنا عليه.
-  function managerText() {
-    const alias = meName() || '—';
-    if (mgrTopic === 'points') return line('manager', 'pointsBalance', { n: backend.points() }) + ' ' + line('manager', 'points');
-    if (mgrTopic === 'bets') return line('manager', 'bets') + ' ' + line('manager', 'notReady');
-    if (mgrTopic === 'identity') return line('manager', 'identityNow', { p: alias }) + ' ' + line('manager', 'notReady');
-    if (mgrTopic === 'secretTask') return line('manager', 'secretTask') + ' ' + line('manager', 'notReady');
-    return line('manager', 'greet') + ' ' + line('manager', 'accountability');
-  }
+  const showMenu = () => showService('waiter');
+  const showManager = () => showService('manager');
 
-  // النادلة: ترحيب و«آخر مرة» لما العضو يرجع بعد ما المراسم خلصت
-  let noteTimer = null;
-  function waitressGreeting() {
-    const v = (backend.view && backend.view()) || {};
-    const last = (v.mine || []).find(r => r && r.text);
-    buildBubble();
-    setWho('waitress');
-    wMode = 'note';
-    noteText = line('waitress', 'greet') + ' ' + (last
-      ? line('waitress', 'reminderLast', { last: String(last.text).slice(0, 40) })
-      : line('waitress', 'followUp'));
-    wBubble.classList.remove('pinned');
-    wBubble.classList.add('show');
-    hooks.setWaiterTalking?.(true);
-    renderBubble();
-    if (noteTimer) clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { noteTimer = null; if (wMode === 'note') hideBubble(); }, 9000);
-  }
-
-  function showMenu() {
-    buildBubble();
-    setWho('waiter');
-    wMode = 'menu';
-    wBubble.classList.remove('pinned');
-    wBubble.classList.add('show');
-    hooks.setWaiterTalking?.(true);
-    hooks.focusWaiter?.();
-    renderBubble();
-  }
-
-  // أول زيارة: المراسم. بعدها: النادلة ترحّب. زر ☕ بيفتح المنيو على طول.
+  // أول زيارة: المراسم. بعدها: نور ترحّب. زر ☕ بيفتح لستة سالم على طول.
   function startWaiterIntro() {
     const st = cerState();
     if (!st) { whenReady(startCeremony); return; }
     if (st === 'later') { whenReady(ceremonyReturn); return; }
-    whenReady(waitressGreeting);
+    whenReady(() => showService('waitress', { autoHide: 14000 }));
   }
   // الفقاعة بتلزق في راس اللي بيتكلم، فلازم المشهد يكون جاهز الأول — بنستنى شوية وبعدها بنكمّل برضه
   function whenReady(fn, left = 14) {
@@ -1004,8 +961,8 @@ export function createUI(backend, hooks) {
     // لو اللي بيتكلم برّه الشاشة: الشرح والترحيب بيستخبوا (زي الأول)،
     // لكن المنيو والمدير والمراسم ما يختفوش — يقفوا تحت الشاشة بدل ما يغيبوا.
     const off = !a2.visible;
-    wBubble.classList.toggle('behind', off && (wMode === 'steps' || wMode === 'note'));
-    wBubble.classList.toggle('float', off && wMode !== 'steps' && wMode !== 'note');
+    wBubble.classList.toggle('behind', off && wMode === 'steps');
+    wBubble.classList.toggle('float', off && wMode !== 'steps');
     // الاسم المستعار ممكن يوصل من الخادم بعد ما الفقاعة ظهرت — نحدّث الترحيب أول ما يوصل
     if (wMode === 'steps' && waiterStep <= 0) {
       const n = meName();
@@ -1171,6 +1128,11 @@ export function createUI(backend, hooks) {
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
     toast, tickWaiter, startWaiterIntro, waiterMenu: () => { api.close(); hooks.nav?.(false); showMenu(); },
+    // الكلام مع أي حد من الطقم: الباب واحد، وكل واحد بيتكلم بأسلوبه
+    talkTo(who) {
+      api.close(); hooks.nav?.(false);
+      showService(VOICES[who] ? who : 'waiter');
+    },
     // عدّاد الإشعارات للشريط العلوي برّه اللوحة
     notifications() { const v = backend.view(); seen = seen || loadSeen(); return backend.me() ? newCounts(v) : { mine: 0, tasks: 0 }; },
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة

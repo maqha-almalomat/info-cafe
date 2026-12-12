@@ -2,6 +2,7 @@
 // النادل: فصحى هادية مختصرة. النادلة: عامية مصرية ودودة. المدير: رسمي جاف قليل الكلام.
 export const VOICES = {
   waiter: {
+    name: 'سالم',
     label: 'النادل',
     tone: 'فصحى هادئة، مؤدبة، مختصرة',
     lines: {
@@ -11,8 +12,8 @@ export const VOICES = {
         'مرحبًا بك. إن احتجت شيئًا فأنا قريب.',
       ],
       greetName: [
-        'أهلًا بك يا {name} في مقهى المعلومات. أنا في خدمتك.',
-        'مرحبًا بك يا {name}. تفضل، المقهى مفتوح لك.',
+        'أهلًا بك يا {name} في مقهى المعلومات. أنا {me}، في خدمتك.',
+        'مرحبًا بك يا {name}. أنا {me}. تفضل، المقهى مفتوح لك.',
       ],
       ceremonyIntro: [
         'لحظة من فضلك، سأدلّك على مكانك.',
@@ -54,11 +55,12 @@ export const VOICES = {
     },
   },
   waitress: {
+    name: 'نور',
     label: 'النادلة',
     tone: 'عامية مصرية، ودودة، مباشرة، فيها دلع خفيف',
     lines: {
       greet: [
-        'أهلين بيك! نورت المقهى.',
+        'أهلين بيك! أنا {me}، نورت المقهى.',
         'يا هلا، اقعد وارتاح.',
         'أهلاً وسهلاً، عامل إيه النهاردة؟',
       ],
@@ -99,12 +101,13 @@ export const VOICES = {
     },
   },
   manager: {
+    name: 'كمال',
     label: 'المدير',
     tone: 'رسمي، جاف، قليل الكلام، بلا هزار',
     lines: {
       greet: [
-        'أهلًا. أنا المدير.',
-        'تفضل. عندك ما تقوله؟',
+        'أهلًا. أنا {me}، مدير المقهى.',
+        'تفضل. أنا {me}. عندك ما تقوله؟',
       ],
       points: [
         'رصيدك من النقاط ظاهر أمامك. كل حركة مسجّلة.',
@@ -150,6 +153,9 @@ export const VOICES = {
   },
 };
 
+// اسم كل شخصية في مكان واحد: تغيير الاسم هنا يغيّره في كل الموقع
+export const staffName = who => (VOICES[who] && VOICES[who].name) || '';
+
 // سطر ثابت لكل طلب: نفس الشخصية تختار من كلامها هي فقط
 export function line(who, key, vars = {}) {
   const v = VOICES[who];
@@ -160,3 +166,34 @@ export function line(who, key, vars = {}) {
   for (const [k, val] of Object.entries(vars)) s = s.replaceAll('{' + k + '}', String(val));
   return s;
 }
+
+// قوائم الخدمة: كل شخصية عندها اللي بتعمله هي. الاسم واللستة في مكان واحد،
+// فتغيير اسم أو بند بيبقى سطر واحد. أي بند لسه مش مبني (ready:false) بيظهر
+// ويرد بصوت صاحبه إنه مش جاهز، مش بيتشال ومش بيرد برسالة عامة.
+export const MENUS = {
+  waiter: [
+    { key: 'newOrder', label: '📝 طلب جديد', tab: 'order', ready: true },
+    { key: 'myOrders', label: '📋 طلباتي', tab: 'mine', ready: true },
+    { key: 'myTasks', label: '🗂️ مهامي', tab: 'tasks', ready: true },
+    { key: 'board', label: '📌 لوحة المهام', tab: 'board', ready: true },
+    { key: 'chat', label: '💬 الدردشة', tab: 'chats', ready: true },
+    { key: 'lounge', label: '🗣️ الدردشة العامة', tab: 'lounge', ready: true },
+    { key: 'rank', label: '🏆 الإنجاز', tab: 'rank', ready: true },
+    { key: 'card', label: '🪪 بطاقتي', tab: 'card', ready: true },
+    { key: 'tour', label: '📖 اشرحلي المكان', act: 'tour', ready: true },
+    { key: 'ceremony', label: '🎬 عيد المراسم', act: 'ceremony', ready: true },
+    { key: 'manager', label: '🎩 كلّم ' + 'كمال', act: 'manager', ready: true },
+  ],
+  waitress: [
+    { key: 'myTask', label: '🗂️ شغلي الحالي', tab: 'tasks', ready: true },
+    { key: 'lastOrder', label: '📋 آخر طلب ليّا', tab: 'mine', ready: true },
+    { key: 'reminder', label: '🔁 فكّرني بآخر مرة', line: 'reminderLast', ready: true },
+    { key: 'follow', label: '💬 تطمّن عليّا', line: 'followUp', ready: true },
+  ],
+  manager: [
+    { key: 'points', label: '💰 النقاط', line: 'pointsBalance', ready: true },
+    { key: 'bets', label: '⚖️ الرهانات', line: 'bets', ready: false },
+    { key: 'identity', label: '🪪 الهوية', line: 'identityNow', ready: false },
+    { key: 'secretTask', label: '🔒 مهمة سرية', line: 'secretTask', ready: false },
+  ],
+};

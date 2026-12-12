@@ -5,6 +5,7 @@ import THREE from './three.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, deinterleaveGeometry } from '../vendor/addons/utils/BufferGeometryUtils.js';
 import { RGBELoader } from '../vendor/addons/loaders/RGBELoader.js';
+import { staffName } from './voices.js';
 
 // موبايل: دقة أقل، من غير antialias، ومن غير ظلال افتراضيًا — الظلال والـ AA أغلى حاجة على GPU ضعيف
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|IEMobile/i.test(navigator.userAgent)
@@ -16,7 +17,10 @@ const Q = {
 };
 export const ROOM = { w: 16, d: 14, h: 4.4 };
 export const SPOTS = {
-  waiter: { x: 0, z: -2.05, near: 6.4, label: 'تكلّم مع النادل' },
+  // كل واحد من الطقم له وقفة قريبة منه، ولما تقرب منه يطلع زر كلام باسمه
+  waiter: { x: -3.5, z: -2.0, near: 2.3, label: 'تكلّم مع ' + staffName('waiter') },
+  waitress: { x: 3.5, z: -2.0, near: 2.3, label: 'تكلّم مع ' + staffName('waitress') },
+  manager: { x: 0.35, z: -2.55, near: 1.9, label: 'تكلّم مع ' + staffName('manager') },
   board: { x: -7.6, z: 0, near: 4.2, label: 'افتح لوحة المهام' },
 };
 const TABLES = [[-4.5, 1.2], [0, 2.4], [4.5, 1.2], [-4.5, 5], [4.5, 5], [0, 5.6]];
@@ -618,7 +622,7 @@ export function createWorld(container, opts = {}) {
   }
   setQuality(LITE ? 'low' : 'medium');
   return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE,
-    waiterAnchor, staffAnchor, setWaiterTalking, focusWaiter, focusManager, staff,
+    waiterAnchor, staffAnchor, setWaiterTalking, focusWaiter, focusManager, focusStaff, staff,
     waiterWalkTo, waiterGoHome, waiterFaceTo, waiterPos, waiterPost: WAITER_POST,
     isRigged: () => !!(serve.model && serve.model.userData.rigged),
     waitersReady: () => !!(serve.ready || !serve.model) && statics.every(x => x.ready),
