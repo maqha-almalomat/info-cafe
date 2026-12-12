@@ -155,8 +155,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 #use.bub-hidden, #tip.bub-hidden { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .waiter-bub.behind { opacity: 0; pointer-events: none; }
 .bub-text { margin: 0 0 10px; font-size: 15px; line-height: 1.75; }
-.waiter-fab { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); inset-inline-start: 14px; z-index: 40; background: rgba(18,11,8,.88); color: #ffcf8a; border: 1px solid rgba(255,207,138,.45); border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.waiter-fab { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); inset-inline-start: 14px; z-index: 25; background: rgba(18,11,8,.88); color: #ffcf8a; border: 1px solid rgba(255,207,138,.45); border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .waiter-fab:active { transform: scale(.97); }
+.waiter-fab[hidden] { display: none; }
 .bub-body { max-height: min(58vh, 420px); overflow: auto; }
 .bub-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bub-item { background: rgba(255,207,138,.08); border: 1px solid rgba(255,207,138,.35); color: #f3e6d6; border-radius: 12px; padding: 11px 10px; font: inherit; font-size: 14px; text-align: center; cursor: pointer; }

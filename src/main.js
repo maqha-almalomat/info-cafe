@@ -21,6 +21,7 @@ ui.start();
 
 function updateHud() {
   const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
+  $('waiterFab').hidden = !me;
   if (me) {
     const rank = backend.rank ? backend.rank() : '';
     $('who').textContent = (me.pseudonym || me.name) + (rank ? ' • ' + rank : '') + (me.role === 'chair' ? ' • رئيس المجلس' : '');
