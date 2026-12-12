@@ -164,14 +164,22 @@ button,input,select,textarea{font:inherit;color:inherit}
 .bub-item { background: rgba(255,207,138,.08); border: 1px solid rgba(255,207,138,.35); color: #f3e6d6; border-radius: 12px; padding: 11px 10px; font: inherit; font-size: 14px; text-align: center; cursor: pointer; }
 .bub-item:active { background: rgba(255,207,138,.2); }
 .bub-note { font-size: 12px; opacity: .8; max-width: 60%; }
-@media (max-width: 480px) { .bub-menu { grid-template-columns: 1fr; } .bub-body { max-height: 46vh; } .waiter-bub { width: min(360px, 92vw); padding: 10px 12px; } }
+@media (max-width: 480px) {
+  .waiter-bub { width: min(360px, 94vw); padding: 10px 12px; }
+  .bub-body { max-height: 58vh; }
+  .bub-menu { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .bub-item { padding: 9px 6px; font-size: 12.5px; }
+  .bub-text { font-size: 14px; }
+  .tabs { flex-wrap: wrap; overflow: visible; padding: 8px 10px; gap: 5px; }
+  .tab { padding: 6px 10px; font-size: 12.5px; }
+}
 .bub-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .bub-dots { display: flex; gap: 5px; }
 .bub-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 207, 138, .3); display: block; }
 .bub-dots i.on { background: #ffcf8a; }
 .bub-btns { display: flex; gap: 8px; }
 .bub-tail {
-  position: absolute; bottom: -8px; left: 50%; width: 14px; height: 14px; margin-left: -7px;
-  background: #241610; border-right: 1px solid rgba(255, 207, 138, .5); border-bottom: 1px solid rgba(255, 207, 138, .5);
-  transform: rotate(45deg);
+  position: absolute; bottom: -12px; left: 50%; margin-left: -9px;
+  width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent;
+  border-top: 12px solid #241610; pointer-events: none;
 }
