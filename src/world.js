@@ -3,6 +3,7 @@
 // لو فشل تحميل أي مجسم يفضل الشكل القديم مكانه، فالصفحة لا تتعطل.
 import THREE from './three.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
+import { mergeGeometries, deinterleaveGeometry } from '../vendor/addons/utils/BufferGeometryUtils.js';
 import { RGBELoader } from '../vendor/addons/loaders/RGBELoader.js';
 
 // موبايل: دقة أقل، من غير antialias، ومن غير ظلال افتراضيًا — الظلال والـ AA أغلى حاجة على GPU ضعيف
@@ -191,7 +192,8 @@ export function createWorld(container, opts = {}) {
 
   // ===== تحميل المجسمات الحقيقية =====
   const gl = new GLTFLoader();
-  const load = name => LITE ? new Promise(() => { /* الوضع الخفيف: مفيش تحميل مجسمات */ }) : new Promise(res => gl.load(ASSETS + 'models/' + name + '.glb', g => res(g.scene), undefined, e => { console.warn('مجسم ' + name + ': تعذّر التحميل', e); res(null); }));
+  const loadGltf = name => new Promise(res => gl.load(ASSETS + 'models/' + name + '.glb', g => res(g), undefined, e => { console.warn('مجسم ' + name + ': تعذّر التحميل', e); res(null); }));
+  const load = name => LITE ? new Promise(() => { /* الوضع الخفيف: مفيش تحميل مجسمات */ }) : loadGltf(name).then(g => g && g.scene);
 
   // وضع نسخة من مجسم: fit يحدد البُعد اللي بنظبط عليه الحجم
   function instance(src, o = {}) {
@@ -216,15 +218,72 @@ export function createWorld(container, opts = {}) {
     return obj;
   }
 
-  let waiterModel = null;
-  load('waiter').then(m => {
-    if (!m) return;
+  // ===== النادل: مجسم بهيكل عظمي وحركات (وقوف/مشي) =====
+  let waiterModel = null, waiterMixer = null;
+  const waiterAct = {};
+  let waiterPath = null;
+  const WAITER_POST = { x: SPOTS.waiter.x, z: SPOTS.waiter.z };
+  const WAITER_SPEED = 1.15;
+
+  function playAct(name, fade = 0.25) {
+    const next = waiterAct[name];
+    if (!waiterMixer || !next || waiterMixer.__cur === next) return;
+    next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    if (waiterMixer.__cur) waiterMixer.__cur.fadeOut(fade);
+    waiterMixer.__cur = next;
+  }
+
+  function waiterWalkTo(x, z) {
+    return new Promise(res => { waiterPath = { x, z, res }; playAct('Walk', 0.2); });
+  }
+  const waiterGoHome = () => waiterWalkTo(WAITER_POST.x, WAITER_POST.z);
+  function waiterFaceTo(x, z) { waiter.userData.faceYaw = Math.atan2(x - waiter.position.x, z - waiter.position.z); }
+  const waiterPos = () => ({ x: waiter.position.x, z: waiter.position.z });
+
+  loadGltf('waiter-rig').then(g => {
+    if (!g) return;
+    const root = g.scene;
+    root.updateMatrixWorld(true);
     ph.waiter.visible = false;
-    waiterModel = instance(m, { fit: 'y', size: 1.84, x: 0, z: 0, parent: waiter, env: 0.9 });
-    waiterModel.userData.baseY = 0.12;                   // يبص ناحية القاعة
-    // بنحفظ الشكل الأصلي عشان الحركة الإجرائية تتحرك حواليه من غير ما تخرّب المقاس
-    waiterModel.userData.baseScale = waiterModel.scale.x;
-    waiterModel.userData.basePos = waiterModel.position.clone();
+    const parts = [];
+    root.traverse(n => { if (n.isSkinnedMesh) parts.push(n); });
+    // ملاحظة: المجسم بييجي ٧ أجزاء على نفس الهيكل. الدمج في mesh واحد بيكسر التشكيل
+    // (كل جزء له صف عظام منفصل في الملف)، فبنسيبه ٦ draw call وده أرخص من مجسم مشوّه.
+    if (false && parts.length > 1) {
+      try {
+        // الملف مضغوط بـquantize فالصفات متشابكة (interleaved) — لازم نفكها الأول عشان الدمج
+        const geos = parts.map(x => { const g2 = x.geometry.clone(); deinterleaveGeometry(g2); return g2; });
+        const merged = mergeGeometries(geos, false);
+        if (merged) {
+          const src = parts[0];
+          const sk = new THREE.SkinnedMesh(merged, src.material);
+          // لازم نفس bindMatrix بتاع الجزء الأصلي، وإلا التشكيل بيتلخبط
+          sk.bind(src.skeleton, src.bindMatrix.clone());
+          sk.bindMode = src.bindMode;
+          sk.position.copy(src.position); sk.quaternion.copy(src.quaternion); sk.scale.copy(src.scale);
+          sk.frustumCulled = false; sk.castShadow = false; sk.receiveShadow = true;
+          const parent = src.parent || root;
+          for (const x of parts) x.parent && x.parent.remove(x);
+          parent.add(sk);
+        }
+      } catch (e) { console.warn('دمج أجزاء النادل: فشل', e); }
+    }
+    root.updateMatrixWorld(true);
+    let bb = new THREE.Box3().setFromObject(root);
+    const h = Math.max(0.001, bb.max.y - bb.min.y);
+    root.scale.setScalar(1.84 / h);
+    root.updateMatrixWorld(true);
+    bb = new THREE.Box3().setFromObject(root);
+    root.position.y -= bb.min.y;
+    root.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = true; } });
+    waiterModel = root;
+    waiterModel.userData.rigged = true;
+    waiter.add(root);
+    waiterMixer = new THREE.AnimationMixer(root);
+    for (const clip of g.animations || []) waiterAct[clip.name] = waiterMixer.clipAction(clip);
+    playAct('Idle', 0);
+    waiter.rotation.y = Math.PI;
+    waiter.userData.faceYaw = Math.PI;
   });
 
   load('chair').then(m => {
@@ -340,7 +399,29 @@ export function createWorld(container, opts = {}) {
     waiter.rotation.y += (wantYaw - waiter.rotation.y) * Math.min(1, dt * 2.2);
     if (talking) talkT += dt;
     const nod = talking ? Math.sin(talkT * 3.1) * 0.035 : Math.sin(t * 0.9) * 0.008;
-    if (waiterModel) {
+    if (waiterModel && waiterModel.userData.rigged) {
+      if (waiterPath) {
+        const dx = waiterPath.x - waiter.position.x, dz = waiterPath.z - waiter.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.06) {
+          const done = waiterPath.res; waiterPath = null;
+          playAct('Idle', 0.2);
+          if (done) done();
+        } else {
+          const step = Math.min(dist, WAITER_SPEED * dt);
+          waiter.position.x += (dx / dist) * step;
+          waiter.position.z += (dz / dist) * step;
+          waiter.rotation.y = Math.atan2(dx, dz);
+          waiter.userData.faceYaw = waiter.rotation.y;
+        }
+      } else if (waiter.userData.faceYaw != null) {
+        let d = waiter.userData.faceYaw - waiter.rotation.y;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        waiter.rotation.y += d * Math.min(1, dt * 3);
+      }
+      if (waiterMixer) waiterMixer.update(dt);
+    } else if (waiterModel) {
       const ud = waiterModel.userData;
       const breathe = 1 + Math.sin(t * 1.7) * 0.007;
       waiterModel.scale.setScalar(ud.baseScale * breathe);
@@ -371,5 +452,8 @@ export function createWorld(container, opts = {}) {
     if (fps < 34) { perfStep++; applyPerfStep(); }
   }
   setQuality(LITE ? 'low' : 'medium');
-  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE, waiterAnchor, setWaiterTalking, focusWaiter };
+  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE,
+    waiterAnchor, setWaiterTalking, focusWaiter,
+    waiterWalkTo, waiterGoHome, waiterFaceTo, waiterPos, waiterPost: WAITER_POST,
+    isRigged: () => !!(waiterModel && waiterModel.userData.rigged) };
 }
