@@ -720,7 +720,7 @@ export function createUI(backend, hooks) {
     saveSeen();
   }
 
-  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['bets', '⚖️ الرهانات'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['mission', '🔒 مهمتي'], ['bets', '⚖️ الرهانات'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -751,7 +751,7 @@ export function createUI(backend, hooks) {
         );
       },
       mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), bets: () => betsTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), bets: () => betsTab(), mission: () => missionTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     applyFilter();   // لو فيه كلمة بحث مكتوبة، تفضل شغالة بعد أي تحديث للشاشة
@@ -1258,6 +1258,63 @@ export function createUI(backend, hooks) {
           if (ok) render();
         } }, 'غيّر كلمة المرور')),
       note('نسيت كلمتك الحالية؟ رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، ويبعتها لك بنفسه.')];
+  }
+
+  // ===== المهمة السرية: كمال بيسلّمها، العضو بيقول خلّصها، وكمال بيراجع =====
+  let missionMine = 'loading', missionAll = null, missionForm = { text: '', points: 20 };
+  function missionTab() {
+    const out = [];
+    const chair = !!(backend.isChair && backend.isChair());
+    if (missionMine === 'loading') {
+      out.push(note('بنجيب مهمتك...'));
+      backend.missionMy().then(m => { missionMine = m || null; render(); }).catch(() => { missionMine = null; });
+      return out;
+    }
+    if (!chair) {
+      if (!missionMine) { out.push(note('كمال لسه ما سلّمكش مهمة. خُد بالك: المهمة بتاعتك لوحدك، ومحدش بيشوفها غيرك.')); return out; }
+      const m = missionMine;
+      const st = { assigned: 'مستنية منك', done: 'قلت خلّصتها — مستنية كمال يراجع', approved: 'اتقبلت والنقاط نزلت', rejected: 'كمال رفضها' }[m.status] || m.status;
+      out.push(h('div', { class: 'card' },
+        h('div', { class: 'cardhead' }, h('b', {}, 'مهمتك السرية'), h('span', { class: 'st' }, st)),
+        h('div', {}, m.text),
+        h('div', { class: 'meta' }, `${m.points} نقطة • أسبوع ${m.week}${m.currentWeek ? '' : ' (قديمة)'}`),
+        m.reviewNote ? note('ملاحظة كمال: ' + m.reviewNote) : null,
+        (m.status === 'assigned' || m.status === 'rejected')
+          ? h('button', { class: 'btn', onclick: async () => { await run(async () => { await backend.missionDone(); missionMine = await backend.missionMy(); }, 'كمال هيشوفها ويراجعها'); render(); } }, 'خلصتها')
+          : null));
+      return out;
+    }
+    if (!Array.isArray(backend.members)) {
+      out.push(note('بنجيب الأعضاء...'));
+      Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
+      return out;
+    }
+    const sel = h('select', {}, ...backend.members.filter(m => m.role !== 'chair').map(m => h('option', { value: m.id }, m.pseudonym)));
+    const txt = h('input', { placeholder: 'المهمة (فعل جوّه المقهى)', value: missionForm.text });
+    const pts = h('input', { placeholder: 'النقاط', inputmode: 'numeric', value: String(missionForm.points) });
+    out.push(h('div', { class: 'form' }, h('label', {}, 'سلّم مهمة سرية'), sel, txt, pts,
+      h('button', { class: 'btn', onclick: async () => {
+        const ok = await run(async () => { await backend.missionAssign(sel.value, txt.value, pts.value); missionAll = await backend.missionList(); }, 'اتسلّمت المهمة');
+        if (ok) { missionForm.text = ''; render(); }
+      } }, 'سلّم')));
+    if (missionAll == null) {
+      out.push(note('بنجيب المهام...'));
+      backend.missionList().then(l => { missionAll = l || []; render(); }).catch(() => { missionAll = []; });
+      return out;
+    }
+    out.push(h('h3', {}, 'المهام وحالتها'));
+    for (const m of missionAll) {
+      out.push(h('div', { class: 'card' },
+        h('div', { class: 'cardhead' }, h('b', {}, m.pseudonym), h('span', { class: 'st' }, m.status)),
+        h('div', {}, m.text),
+        h('div', { class: 'meta' }, `${m.points} نقطة • ${m.week}`),
+        (m.status === 'done' || m.status === 'assigned')
+          ? h('div', { class: 'rulerow' },
+              h('button', { class: 'btn small', onclick: async () => { await run(async () => { await backend.missionReview(m.id, true); missionAll = await backend.missionList(); }, 'اتقبلت والنقاط نزلت'); render(); } }, 'اقبل وادي النقاط'),
+              h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.missionReview(m.id, false, 'مش واضح إنها اتعملت'); missionAll = await backend.missionList(); }, 'اترفضت'); render(); } }, 'ارفض'))
+          : null));
+    }
+    return out;
   }
 
   // ===== الرهانات: سالم بيفتح، العضو بيحجز، كمال بيسجّل النتيجة =====

@@ -611,6 +611,12 @@ export class SupabaseBackend {
   async betClose(id) { return await this.client.rpc('cafe_bet_close', { p_bet_id: id }); }
   async betSettle(id, answer) { const r = await this.client.rpc('cafe_bet_settle', { p_bet_id: id, p_answer: answer }); await this.refresh(); return r; }
   async betVoid(id) { const r = await this.client.rpc('cafe_bet_void', { p_bet_id: id }); await this.refresh(); return r; }
+  // المهمة السرية (باب كمال)
+  async missionMy() { return await this.client.rpc('cafe_mission_my'); }
+  async missionDone() { return await this.client.rpc('cafe_mission_done'); }
+  async missionAssign(profileId, text, points) { return await this.client.rpc('cafe_mission_assign', { p_profile_id: profileId, p_text: text, p_points: Number(points) }); }
+  async missionReview(id, approve, note) { const r = await this.client.rpc('cafe_mission_review', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
+  async missionList() { return await this.client.rpc('cafe_mission_list'); }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {
