@@ -592,6 +592,8 @@ export function createWorld(container, opts = {}) {
       _tp.copy(_tv).project(camera);
       if (_tp.z > 1 || _tp.z < -1) { tag.visible = false; continue; }
       tag.visible = true;
+      // صاحب اللافتة بره الكادر؟ تبقى اللافتة تتشال — لافتة على حيطة فاضية أسوأ من مفيش لافتة
+      if (Math.abs(_tp.x) > 1 || Math.abs(_tp.y) > 1) { tag.visible = false; continue; }
       _te.copy(_tv).addScaledVector(_tr, tag.scale.x * 0.5).project(camera);
       const half = Math.abs(_te.x - _tp.x) + 0.03;
       const lim = Math.max(0, 0.97 - half);
