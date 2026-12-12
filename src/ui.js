@@ -19,6 +19,7 @@ export function createUI(backend, hooks) {
   let tab = 'order', draft = { text: '', price: PRICES[0].value };
   let chat = null, chatTimer = null;   // الدردشة المفتوحة الآن (طلب واحد)
   let introShown = false;              // صفحة التعريف اتفتحت في الجلسة دي
+  let introFor = null;                 // أنهي عضو فتحنا له التعريف (عشان حساب جديد على نفس الجهاز)
   let pendingMedia = { images: [], voice: null };   // مرفقات الطلب الجديد قبل النشر
   let recorder = null;                              // مسجّل الصوت الشغال دلوقتي
 
@@ -934,9 +935,11 @@ export function createUI(backend, hooks) {
 
   // ===== مراسم أول زيارة: النادل يكلّم العضو من ورا البار، والكاميرا تقعّده على تربيزة =====
   // 0 ترحيب من البار ← 1 الكاميرا تنزلق للتربيزة والقعدة ← 2 النادل يسأل عن الطلب ← 3 «مش دلوقتي»
+  // العلامة لكل عضو على حدة، مش لكل متصفح: حساب جديد على نفس الموبايل لازم يشوف المراسم.
   const CER_KEY = 'info_cafe_ceremony_v1';   // '' = لسه، 'later' = قال مش دلوقتي، 'done' = خلصت
-  const cerState = () => { try { return localStorage.getItem(CER_KEY) || ''; } catch { return 'done'; } };
-  const setCerState = v => { try { localStorage.setItem(CER_KEY, v); } catch { /* التخزين غير متاح */ } };
+  const cerKey = () => { const m = backend.me(); return CER_KEY + ':' + ((m && m.id) || 'anon'); };
+  const cerState = () => { try { return localStorage.getItem(cerKey()) || ''; } catch { return 'done'; } };
+  const setCerState = v => { try { localStorage.setItem(cerKey(), v); } catch { /* التخزين غير متاح */ } };
   let cerStep = 0, cerTimer = null, cerTable = null, cerReturn = null, cerReturned = false;
 
   function ceremonyText() {
@@ -1064,7 +1067,7 @@ export function createUI(backend, hooks) {
     // الفقاعة المثبتة تحت الشاشة مش محتاجة أنشور، ومكانها ثابت مهما اتحركت الكاميرا
     if (wBubble.classList.contains('pinned')) return;
     const a2 = (hooks.anchorFor ? hooks.anchorFor(wWho) : null) || anchor;
-    if (!a2) return;
+    if (!a2) { wBubble.classList.add('float'); return; }   // مشهد لسه بيحمّل: الفقاعة تحت الشاشة، مش برّاها
     anchor = a2;
     // لو اللي بيتكلم برّه الشاشة: الشرح والترحيب بيستخبوا (زي الأول)،
     // لكن المنيو والمدير والمراسم ما يختفوش — يقفوا تحت الشاشة بدل ما يغيبوا.
@@ -1245,6 +1248,9 @@ export function createUI(backend, hooks) {
     notifications() { const v = backend.view(); seen = seen || loadSeen(); return backend.me() ? newCounts(v) : { mine: 0, tasks: 0 }; },
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
     maybeIntro() {
+      const meId = backend.me() && backend.me().id;
+      if (meId && introFor && introFor !== meId) { introShown = false; }   // عضو تاني: نعيد من الأول
+      if (meId) introFor = meId;
       if (introShown || !backend.me()) return;
       loadPrivate(true);   // نعرف الدعوات المعلّقة قبل ما نور تتكلم
       if (!el.sheet.hidden) return;
