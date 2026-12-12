@@ -939,8 +939,8 @@ export function createUI(backend, hooks) {
   const GREET_FROM = { x: 0, z: 6 };
   const tourFocus = who => {
     if (who === 'waiter') {
-      hooks.waiterGoHome?.();
-      setTimeout(() => { if (wMode === 'tour' && tourWho() === 'waiter') hooks.focusStaffAt?.('waiter', GREET_FROM); }, 1000);
+      // نفس وقفة الترحيب (من نقطة بداية القاعة) على مكانه الحالي — من غير ما نحرّكه
+      hooks.focusStaffAt?.('waiter', GREET_FROM);
       return;
     }
     if (hooks.focusStaffAt) hooks.focusStaffAt(who, TOUR_FROM); else hooks.focusStaff?.(who);
