@@ -2,7 +2,7 @@
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
 import { playStep, stopVoice } from './audio.js';
-import { VOICES, MENUS, staffTitle, line } from './voices.js';
+import { VOICES, MENUS, TOUR, staffTitle, line } from './voices.js';
 import { cleanEmail } from './supabase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -775,6 +775,7 @@ export function createUI(backend, hooks) {
   // قائمة النادل: كل المداخل من عنده، والشريط الجانبي مش هو المدخل
 
   let wMode = 'service';
+  let tourStep = 0;          // خطوة جولة التعريف (TOUR)
   let wWho = 'waiter';      // مين اللي بيتكلم في الفقاعة: waiter / waitress / manager
   let svcKey = '';          // البند المختار من لستة الشخصية
   let introStarted = false;
@@ -827,6 +828,24 @@ export function createUI(backend, hooks) {
       } else {
         bubRow.replaceChildren(h('div', { class: 'bub-btns' }, muteButton()));
       }
+      return;
+    }
+    if (wMode === 'guideInvite') {
+      bubBody.replaceChildren(h('p', { class: 'bub-text' }, line('waitress', 'guideInvite')));
+      bubRow.replaceChildren(
+        h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'مش دلوقتي'),
+        h('div', { class: 'bub-btns' }, h('button', { class: 'btn small', onclick: () => startGuide() }, '🧭 يلا ورّيني')));
+      return;
+    }
+    if (wMode === 'tour') {
+      const st = TOUR[tourStep] || TOUR[0];
+      const dots = h('div', { class: 'bub-dots' }, ...TOUR.map((_, i) => h('i', { class: i === tourStep ? 'on' : '' })));
+      bubBody.replaceChildren(
+        h('p', { class: 'bub-text' }, st.text),
+        st.soon ? h('p', { class: 'hint' }, 'البند ده لسه مش جاهز — «قريبًا»') : null);
+      bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' },
+        h('button', { class: 'btn small ghost', onclick: () => endGuide() }, 'توقّف'),
+        h('button', { class: 'btn small', onclick: () => guideNext() }, tourStep === TOUR.length - 1 ? 'تمام' : 'التالي')));
       return;
     }
     if (wMode === 'service') {
@@ -895,6 +914,7 @@ export function createUI(backend, hooks) {
     return t;
   }
   function pickService(it) {
+    if (it.act === 'guide') { startGuide(); return; }
     if (it.act === 'tour') { startSteps(); return; }
     if (it.act === 'ceremony') { startCeremony(); return; }
     if (it.act === 'manager') { showService('manager'); return; }
@@ -908,6 +928,44 @@ export function createUI(backend, hooks) {
     }
     svcKey = it.key;
     renderBubble();
+  }
+
+  // ===== جولة التعريف: نور بتفتحها بعد القعدة، وكل واحد بيشرح بابه هو =====
+  const tourWho = () => (TOUR[tourStep] && TOUR[tourStep].who) || 'waitress';
+  function guideInvite() {
+    if (api.isOpen()) return;
+    buildBubble();
+    setWho('waitress');
+    wMode = 'guideInvite';
+    wBubble.classList.add('show', 'pinned');
+    hooks.setWaiterTalking?.(true);
+    hooks.focusStaff?.('waitress');
+    renderBubble();
+  }
+  function startGuide() {
+    buildBubble();
+    wMode = 'tour';
+    tourStep = 0;
+    hooks.standUp?.();               // الجولة بتتفرج واقف، مش من على التربيزة
+    wBubble.classList.remove('pinned');
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    setWho(tourWho());
+    hooks.focusStaff?.(tourWho());
+    renderBubble();
+  }
+  function guideNext() {
+    tourStep++;
+    if (tourStep >= TOUR.length) { endGuide(); return; }
+    const who = tourWho();
+    if (who !== wWho) { setWho(who); hooks.focusStaff?.(who); }
+    renderBubble();
+  }
+  function endGuide() {
+    stopVoice();
+    wMode = 'service';
+    hooks.setWaiterTalking?.(false);
+    hideBubble();
   }
 
   function hideBubble() {
@@ -940,7 +998,7 @@ export function createUI(backend, hooks) {
   const cerKey = () => { const m = backend.me(); return CER_KEY + ':' + ((m && m.id) || 'anon'); };
   const cerState = () => { try { return localStorage.getItem(cerKey()) || ''; } catch { return 'done'; } };
   const setCerState = v => { try { localStorage.setItem(cerKey(), v); } catch { /* التخزين غير متاح */ } };
-  let cerStep = 0, cerTimer = null, cerTable = null, cerReturn = null, cerReturned = false;
+  let cerStep = 0, cerTimer = null, cerTable = null, cerReturn = null, cerReturned = false, cerGuide = null;
 
   function ceremonyText() {
     const who = meName();
@@ -960,6 +1018,7 @@ export function createUI(backend, hooks) {
   }
   function clearCerTimers() {
     if (cerTimer) { clearTimeout(cerTimer); cerTimer = null; }
+    if (cerGuide) { clearTimeout(cerGuide); cerGuide = null; }
   }
   function startCeremony() {
     buildBubble();
@@ -995,6 +1054,14 @@ export function createUI(backend, hooks) {
       if (wMode !== 'ceremony' || cerStep !== 1) return;
       hooks.setTableBadge?.(t, memberTableBadge());
       cerStep = 2; renderBubble();
+      // نور بتدخل بعد سالم: دعوة قصيرة لجولة التعريف (ولو ما ردّش، كل حاجة زي ما هي)
+      clearTimeout(cerGuide);
+      cerGuide = setTimeout(() => {
+        cerGuide = null;
+        if (wMode !== 'ceremony' || cerStep !== 2 || api.isOpen()) return;
+        if (!wBubble || !wBubble.classList.contains('show')) return;
+        guideInvite();
+      }, 4000);
     }).catch(() => { if (cerStep === 1) { cerStep = 2; renderBubble(); } });
   }
   function ceremonyGo(tabId) {
@@ -1262,7 +1329,7 @@ export function createUI(backend, hooks) {
       // النادل يستقبل العضو أول ما جلسته تجهز (الجلسة بتترجع بعد لحظة من تحميل الصفحة)
       const t = setInterval(() => { if (introShown || !backend.me()) return; clearInterval(t); api.maybeIntro(); }, 500);
     },
-    open(t) { el.sheet.hidden = false; hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
+    open(t) { if (wMode === 'tour' || wMode === 'guideInvite') endGuide(); el.sheet.hidden = false; hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
