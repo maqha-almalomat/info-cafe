@@ -788,15 +788,15 @@ export function createUI(backend, hooks) {
   // اسم العضو المستعار من البروفايل؛ لو لسه مفيش، صيغة عامة
   const meName = () => { const m = backend.me(); return String((m && (m.pseudonym || m.name)) || '').trim(); };
   const stepText = i => WAITER_STEPS[i] || '';
-  const stepGreeting = i => (i === 0 && meName() ? `أهلًا يا ${meName()} 👋` : '');
   const menuText = () => line('waiter', 'menu', { name: meName() || 'عضو' });
 
+  // شرح المكان: كلام سالم هو، بالفصحى زي باقي سطوره في voices.js — مش عامية.
   const WAITER_STEPS = [
-    'أهلًا بيك في مقهى المعلومات. أنا النادل، وهشرحلك المكان.',
-    'هنا اللي يعرف حاجة، بيساعد اللي محتاجها. تسأل سؤال، وتحجز عليه نقاط، وأول واحد يجيب الإجابة الصح، ياخد النقاط.',
-    'ولو معاك معلومة حد محتاجها، خد مهمة من اللوحة، جهّز الإجابة، ولما صاحب السؤال يقبلها، النقاط تبقى لك.',
-    'مفيش أسماء حقيقية هنا. كل واحد باسم مستعار، وإنت اللي تختار اسمك.',
-    'وإنت بتبدأ من صفر: خد مهمة صغيرة، خد خمس نقاط، وبعدها تقدر تطلب. ولو حصل خلاف بين اتنين، بيتحل قدام مجلس المقهى.',
+    'أهلًا بك في مقهى المعلومات. أنا سالم، وسأشرح لك المكان.',
+    'هنا من يعرف شيئًا يساعد من يحتاجه. تسأل سؤالًا وتضع عليه نقاطًا، وأول من يجيب الإجابة الصحيحة يأخذ النقاط.',
+    'وإن كانت عندك معلومة يحتاجها غيرك، فخذ مهمة من اللوحة، وجهّز الإجابة، فإذا قبِلها صاحب السؤال صارت النقاط لك.',
+    'لا أسماء حقيقية هنا. لكل واحد اسم مستعار، وأنت من يختار اسمه.',
+    'وأنت تبدأ من صفر: خذ مهمة صغيرة، فتحصل على خمس نقاط، وبها تستطيع أن تطلب. وإن وقع خلاف بين اثنين، فُصل أمام مجلس المقهى.',
   ];
   const MUTE_KEY = 'info_cafe_mute_v1';
   const isMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
@@ -922,26 +922,24 @@ export function createUI(backend, hooks) {
     const dots = h('div', { class: 'bub-dots' }, ...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
     const next = h('button', { class: 'btn small', onclick: () => onBubbleNext() },
       !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي'));
-    const greet = stepGreeting(waiterStep);
-    bubBody.replaceChildren(
-      ...(greet ? [h('p', { class: 'bub-hi' }, greet)] : []),
-      h('p', { class: 'bub-text' }, stepText(waiterStep)));
-    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(), next));
+    bubBody.replaceChildren(h('p', { class: 'bub-text' }, stepText(waiterStep)));
+    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, next));
   }
 
-  // أول دوسة من اللاعب = إذن المتصفح لتشغيل الصوت. بنشغّل صوت الخطوة الحالية،
-  // وبعدها كل «التالي» بيقدّم خطوة ويشغّل صوتها.
+  // تسجيلات audio/waiter-1..5.mp3 لسه بالعامية (النص بقى فصحى)، فمش بنشغّلها
+  // لحد ما تتسجل من جديد بالفصحى. الخطوات مكتوبة وبتتقدّم عادي من غير صوت.
+  const STEPS_AUDIO = false;
   function onBubbleNext() {
     if (!introStarted) {
       introStarted = true;
       renderBubble();
-      if (!isMuted()) playStep(waiterStep + 1);
+      if (STEPS_AUDIO && !isMuted()) playStep(waiterStep + 1);
       return;
     }
     waiterStep++;
     if (waiterStep >= WAITER_STEPS.length) { markIntroSeen(); stopVoice(); startCeremony(); return; }
     renderBubble();
-    if (!isMuted()) playStep(waiterStep + 1);
+    if (STEPS_AUDIO && !isMuted()) playStep(waiterStep + 1);
   }
 
   // ===== خدمة كل شخصية: اللستة بتاعة اللي بيعمله هو =====
@@ -1044,6 +1042,16 @@ export function createUI(backend, hooks) {
     // مهم: زر «تكلّم مع …» بيتخفي طول ما الفقاعة شغالة، فلازم يرجع يبان
     // أول ما الفقاعة تقفل — بأي طريقة (زر إغلاق، مؤقّت، أو اختيار قسم).
     hooks.setWaiterTalking?.(false);
+  }
+
+  // تبويب «📖 النادل يشرح» في اللوحة: نفس خطوات سالم، مكتوبة، ومنه يبدأ الشرح المتحرّك
+  function introTab() {
+    return h('div', {},
+      h('p', { class: 'lead' }, 'سالم يشرح المكان في خمس خطوات.'),
+      ...WAITER_STEPS.map((t, i) => h('div', { class: 'card' },
+        h('div', { class: 'cardhead' }, h('b', {}, 'الخطوة ' + (i + 1))),
+        h('div', {}, t))),
+      h('button', { class: 'btn', onclick: () => { api.close(); startSteps(); } }, 'شغّل الشرح خطوة خطوة'));
   }
 
   function startSteps() {
