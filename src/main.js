@@ -16,7 +16,7 @@ const world = createWorld($('stage'), { lite });
 const keys = new Set(); const touch = { f: 0, s: 0 };
 let near = null;
 
-const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => world.setWaiterTalking?.(on), focusWaiter: () => world.focusWaiter?.() });
+const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => { world.setWaiterTalking?.(on); $('use').classList.toggle('bub-hidden', on); }, focusWaiter: () => world.focusWaiter?.() });
 ui.start();
 
 function updateHud() {

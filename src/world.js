@@ -284,7 +284,7 @@ export function createWorld(container, opts = {}) {
 
   let t = 0;
   // لما النادل يبدأ يشرح، الكاميرا تقرب منه بهدوء بدل ما يفضل بعيد في نص القاعة
-  function focusWaiter() { camGlide = { x: 0, z: -0.5, yaw: 0, pitch: -0.06 }; }
+  function focusWaiter() { camGlide = { x: 0, z: 1.25, yaw: 0, pitch: -0.03 }; }
   function glide(dt) {
     if (!camGlide) return;
     const k = Math.min(1, dt * 2.6);
