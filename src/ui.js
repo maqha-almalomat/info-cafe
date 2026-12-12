@@ -813,7 +813,7 @@ export function createUI(backend, hooks) {
   let greetName = '';   // آخر اسم ظهر في الترحيب — بنعيد الرسم لو الاسم المستعار وصل بعد كده
 
   // ===== مهمة اليوم على شاشة المقهى =====
-  let dailyState = null;
+  let dailyState = null, dailyUp = null, dailyForm = { day: '', text: '', points: 5 };
   async function refreshDaily() {
     const chip = document.getElementById('daily');
     if (!chip) return;
@@ -1492,6 +1492,31 @@ export function createUI(backend, hooks) {
 
   function adminTab(v) {
     const out = [];
+    // مهمة اليوم: كمال يكتب النهارده أو أي يوم جاي من هنا
+    if (dailyUp == null) {
+      out.push(note('بنجيب مهام الأيام...'));
+      backend.dailyUpcoming().then(r => { dailyUp = r || { tasks: [] }; render(); }).catch(() => { dailyUp = { tasks: [] }; });
+    } else {
+      const today = dailyUp.today || '';
+      const dayIn = h('input', { type: 'date', value: dailyForm.day || today, min: today });
+      const txtIn = h('input', { placeholder: 'نص مهمة اليوم', value: dailyForm.text });
+      const ptsIn = h('input', { placeholder: 'النقاط', inputmode: 'numeric', value: String(dailyForm.points) });
+      out.push(h('h3', {}, 'مهمة اليوم'),
+        h('div', { class: 'form' }, h('label', {}, 'اكتب مهمة أي يوم (النهارده أو جاي)'), dayIn, txtIn, ptsIn,
+          h('button', { class: 'btn', onclick: async () => {
+            const ok = await run(async () => { await backend.dailySetDay(dayIn.value, txtIn.value, ptsIn.value); dailyUp = await backend.dailyUpcoming(); refreshDaily(); }, 'اتحفظت المهمة');
+            if (ok) { dailyForm = { day: '', text: '', points: 5 }; render(); }
+          } }, 'احفظ')));
+      const rows = (dailyUp.tasks || []);
+      if (!rows.length) out.push(note('مفيش مهام مكتوبة الأيام الجاية.'));
+      for (const t of rows) {
+        out.push(h('div', { class: 'row' },
+          h('span', {}, t.day),
+          h('span', { class: 'meta' }, t.text.slice(0, 60) + ' • ' + t.points + ' نقطة'),
+          h('button', { class: 'btn small ghost', onclick: () => { dailyForm = { day: t.day, text: t.text, points: t.points }; render(); } }, 'تعديل')));
+      }
+    }
+
     out.push(h('h3', {}, 'دعوات الدخول'), h('button', { class: 'btn small', onclick: async () => { await run(async () => { const c = await backend.newInviteCode(); const link = `${location.origin}${location.pathname}?invite=${c}`; navigator.clipboard?.writeText(link).catch(() => { }); render(); }, 'نُسخ رابط الدعوة (يعمل مرة واحدة)'); } }, 'إنشاء رابط دعوة'));
     for (const i of v.invites.slice(0, 8)) out.push(h('div', { class: 'row' }, h('code', {}, i.code), h('span', { class: 'meta' }, i.usedBy ? 'مستخدم' : 'متاح'), i.usedBy ? null : h('button', { class: 'btn small ghost', onclick: () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}?invite=${i.code}`).then(() => toast('نُسخ الرابط')) }, 'نسخ')));
     // أعضاء المقهى: رئيس المجلس يعمل كلمة مرور جديدة ويبعتها للعضو بنفسه

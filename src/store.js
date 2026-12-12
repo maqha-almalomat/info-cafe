@@ -621,6 +621,8 @@ export class SupabaseBackend {
   async dailyToday() { return await this.client.rpc('cafe_daily_today'); }
   async dailyClaim() { const r = await this.client.rpc('cafe_daily_claim'); await this.refresh(); return r; }
   async dailySet(text, points) { return await this.client.rpc('cafe_daily_set', { p_text: text, p_points: Number(points) }); }
+  async dailySetDay(day, text, points) { return await this.client.rpc('cafe_daily_set_day', { p_day: day, p_text: text, p_points: Number(points) }); }
+  async dailyUpcoming() { return await this.client.rpc('cafe_daily_upcoming'); }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {
