@@ -1316,7 +1316,15 @@ export function createUI(backend, hooks) {
       return out;
     }
     if (!chair) {
-      if (!missionMine) { out.push(note('كمال لسه ما سلّمكش مهمة. خُد بالك: المهمة بتاعتك لوحدك، ومحدش بيشوفها غيرك.')); return out; }
+      if (!missionMine) {
+        // مفيش مهمة لسه: بطاقة كاملة بدل سطر واحد على ورقة فاضية
+        out.push(h('div', { class: 'card' },
+          h('div', { class: 'cardhead' }, h('b', {}, 'مهمتك السرية'), h('span', { class: 'st' }, 'لسه ما اتسلّمتش')),
+          h('div', {}, 'كمال لسه ما سلّمكش مهمة. هو اللي بيسلّمها بنفسه، وبتتغيّر كل أسبوع.'),
+          h('div', { class: 'meta' }, 'مهمة واحدة في الأسبوع • محدش بيشوف مهمتك غيرك'),
+          h('div', { class: 'meta' }, 'لو عدّى أسبوع من غير مهمة، كلّم كمال عند الاستقبال.')));
+        return out;
+      }
       const m = missionMine;
       const st = { assigned: 'مستنية منك', done: 'قلت خلّصتها — مستنية كمال يراجع', approved: 'اتقبلت والنقاط نزلت', rejected: 'كمال رفضها' }[m.status] || m.status;
       out.push(h('div', { class: 'card' },
