@@ -534,7 +534,8 @@ export function createWorld(container, opts = {}) {
     const syaw = Math.atan2(tx - sx, tz - sz) + Math.PI;   // بيبص ناحية التربيزة
     // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
     // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
-    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.12, seatOnArrive: true, res }; });
+    // القعدة: نبص على التربيزة وعلى اللي قدامنا في مستوى العين — مش على السقف
+    return new Promise(res => { camGlide = { x: sx, z: sz, yaw: syaw, pitch: -0.30, seatOnArrive: true, res }; });
   }
   const standUp = () => { seated = false; };
   const isSeated = () => seated;
@@ -563,7 +564,7 @@ export function createWorld(container, opts = {}) {
   function frame(dt) {
     t += dt;
     glide(dt);
-    camera.position.set(player.x, eyeH + (seated ? -0.44 : 0) + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    camera.position.set(player.x, eyeH + (seated ? -0.40 : 0) + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     // النوادل: اللي بيمشي بيمشي، واللي واقف بيلف ناحية اللاعب
     function updateWaiter(w, dt, facePlayer) {
       const g = w.group;

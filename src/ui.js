@@ -815,15 +815,15 @@ export function createUI(backend, hooks) {
       bubBody.replaceChildren(h('p', { class: 'bub-text' }, ceremonyText()));
       if (cerStep === 0) {
         bubRow.replaceChildren(
-          h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'مش دلوقتي'),
+          h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'ليس الآن'),
           h('div', { class: 'bub-btns' }, muteButton(),
-            h('button', { class: 'btn small', onclick: () => ceremonySeat() }, 'تمام، وديني')));
+            h('button', { class: 'btn small', onclick: () => ceremonySeat() }, 'حسنًا، دُلّني')));
       } else if (cerStep === 2) {
         bubRow.replaceChildren(
-          h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'مش دلوقتي'),
+          h('button', { class: 'btn small ghost', onclick: () => ceremonyNotNow() }, 'ليس الآن'),
           h('div', { class: 'bub-btns' },
             h('button', { class: 'btn small ghost', onclick: () => ceremonyGo('mine') }, '📋 طلباتي'),
-            h('button', { class: 'btn small', onclick: () => ceremonyGo('order') }, '📝 اطلب جديد')));
+            h('button', { class: 'btn small', onclick: () => ceremonyGo('order') }, '📝 طلب جديد')));
       } else {
         bubRow.replaceChildren(h('div', { class: 'bub-btns' }, muteButton()));
       }
