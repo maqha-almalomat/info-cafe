@@ -16,7 +16,7 @@ const world = createWorld($('stage'), { lite });
 const keys = new Set(); const touch = { f: 0, s: 0 };
 let near = null;
 
-const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => { world.setWaiterTalking?.(on); $('use').classList.toggle('bub-hidden', on); $('tip').classList.toggle('bub-hidden', on); }, focusWaiter: () => world.focusWaiter?.() });
+const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => { world.setWaiterTalking?.(on); $('use').classList.toggle('bub-hidden', on); $('tip').classList.toggle('bub-hidden', on); }, focusWaiter: () => world.focusWaiter?.(), nav: on => $('hud').classList.toggle('nav-on', on) });
 ui.start();
 
 function updateHud() {
@@ -45,7 +45,8 @@ function updateHud() {
 // النادل: لو عندك رسائل جديدة يفتح الدردشة، وإلا يفتح طلب جديد
 const interact = () => { if (ui.isOpen() || !backend.me()) return; if (near === 'board') ui.open('board'); else if (near === 'waiter') ui.open(backend.chat && backend.chat().unread ? 'chats' : 'order'); };
 $('use').addEventListener('click', interact);
-$('goWaiter').addEventListener('click', () => { world.teleport('waiter'); });
+$('goWaiter').addEventListener('click', () => { ui.waiterMenu(); });
+$('waiterFab').addEventListener('click', () => { ui.waiterMenu(); });
 $('goBoard').addEventListener('click', () => { world.teleport('board'); });
 $('logout').addEventListener('click', () => { ui.close(); backend.signOut(); });
 $('qual').addEventListener('change', e => world.setQuality(e.target.value));

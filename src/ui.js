@@ -646,35 +646,57 @@ export function createUI(backend, hooks) {
   const MUTE_KEY = 'info_cafe_mute_v1';
   const isMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
   const setMuted = v => { try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch { /* التخزين غير متاح */ } };
+  // قائمة النادل: كل المداخل من عنده، والشريط الجانبي مش هو المدخل
+  const WAITER_MENU = [
+    { label: '📖 اشرحلي المكان', act: 'tour' },
+    { label: '📝 طلب جديد', tab: 'order' },
+    { label: '📌 لوحة المهام', tab: 'board' },
+    { label: '📋 طلباتي', tab: 'mine' },
+    { label: '🗂️ مهامي', tab: 'tasks' },
+    { label: '💬 الدردشة', tab: 'chats' },
+    { label: '🗣️ الدردشة العامة', tab: 'lounge' },
+    { label: '🏆 الإنجاز', tab: 'rank' },
+    { label: '🪪 بطاقتي', tab: 'card' },
+  ];
+  let wMode = 'menu';
   let introStarted = false;
   let waiterStep = -1;
-  let wBubble = null, bubbleText = null, bubbleDots = null;
+  let wBubble = null, bubBody = null, bubRow = null;
 
   function buildBubble() {
     if (wBubble) return wBubble;
-    bubbleText = h('p', { class: 'bub-text' });
-    bubbleDots = h('div', { class: 'bub-dots' });
-    const muteBtn = h('button', { class: 'btn small ghost bub-mute', title: 'كتم الصوت', onclick: () => {
-      setMuted(!isMuted()); stopVoice(); renderBubble();
-    } }, isMuted() ? '🔇' : '🔊');
-    const next = h('button', { class: 'btn small', onclick: () => { onBubbleNext(); } }, 'ابدأ');
-    const skip = h('button', { class: 'btn small ghost', onclick: () => { endWaiterIntro(); } }, 'تخطّي');
+    bubBody = h('div', { class: 'bub-body' });
+    bubRow = h('div', { class: 'bub-row' });
     wBubble = h('div', { class: 'waiter-bub', role: 'dialog', 'aria-live': 'polite' },
-      h('div', { class: 'bub-tail' }),
-      bubbleText,
-      h('div', { class: 'bub-row' }, bubbleDots, h('div', { class: 'bub-btns' }, muteBtn, skip, next)));
+      h('div', { class: 'bub-tail' }), bubBody, bubRow);
     document.body.append(wBubble);
     return wBubble;
   }
 
+  function muteButton() {
+    return h('button', { class: 'btn small ghost bub-mute', title: 'كتم الصوت', onclick: () => {
+      setMuted(!isMuted()); stopVoice(); renderBubble();
+    } }, isMuted() ? '🔇' : '🔊');
+  }
+
   function renderBubble() {
     if (!wBubble) return;
-    bubbleText.textContent = WAITER_STEPS[waiterStep] || '';
-    bubbleDots.replaceChildren(...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
-    const btn = wBubble.querySelector('.bub-btns .btn.small:not(.ghost)');
-    if (btn) btn.textContent = !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي');
-    const mute = wBubble.querySelector('.bub-mute');
-    if (mute) mute.textContent = isMuted() ? '🔇' : '🔊';
+    if (wMode === 'menu') {
+      const items = WAITER_MENU.map(m => h('button', { class: 'bub-item', onclick: () => pickMenu(m) }, m.label));
+      bubBody.replaceChildren(
+        h('p', { class: 'bub-text' }, 'أهلًا بيك ☕ أنا النادل. تحب تعمل إيه؟'),
+        h('div', { class: 'bub-menu' }, ...items));
+      bubRow.replaceChildren(
+        h('span', { class: 'meta bub-note' }, 'اختار من فوق، أو اقفل واتمشى في المكان.'),
+        h('button', { class: 'btn small ghost', onclick: () => hideBubble() }, 'إغلاق'));
+      return;
+    }
+    const dots = h('div', { class: 'bub-dots' }, ...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
+    const next = h('button', { class: 'btn small', onclick: () => onBubbleNext() },
+      !introStarted ? 'ابدأ' : (waiterStep === WAITER_STEPS.length - 1 ? 'خلصنا' : 'التالي'));
+    bubBody.replaceChildren(h('p', { class: 'bub-text' }, WAITER_STEPS[waiterStep] || ''));
+    bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' }, muteButton(),
+      h('button', { class: 'btn small ghost', onclick: () => { markIntroSeen(); stopVoice(); showMenu(); } }, 'تخطّي'), next));
   }
 
   // أول دوسة من اللاعب = إذن المتصفح لتشغيل الصوت. بنشغّل صوت الخطوة الحالية،
@@ -687,28 +709,44 @@ export function createUI(backend, hooks) {
       return;
     }
     waiterStep++;
-    if (waiterStep >= WAITER_STEPS.length) { endWaiterIntro(); return; }
+    if (waiterStep >= WAITER_STEPS.length) { markIntroSeen(); stopVoice(); showMenu(); return; }
     renderBubble();
     if (!isMuted()) playStep(waiterStep + 1);
   }
 
-  function startWaiterIntro() {
+  // النادل يوديك على قسم: الفقاعة تقفل، والشريط الجانبي يظهر
+  function pickMenu(item) {
+    if (item.act === 'tour') { startSteps(); return; }
+    stopVoice();
+    hooks.setWaiterTalking?.(false);
+    hideBubble();
+    hooks.nav?.(true);
+    api.open(item.tab);
+  }
+
+  function hideBubble() { if (wBubble) wBubble.classList.remove('show'); }
+
+  function startSteps() {
     buildBubble();
-    wBubble.classList.add('show');
-    hooks.setWaiterTalking?.(true);
-    hooks.focusWaiter?.();          // الكاميرا تقرب من النادل عشان الشرح يبان
+    wMode = 'steps';
     introStarted = false;
     waiterStep = 0;
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    hooks.focusWaiter?.();
     renderBubble();
   }
 
-  function endWaiterIntro() {
-    markIntroSeen();
-    stopVoice();
-    hooks.setWaiterTalking?.(false);
-    if (wBubble) wBubble.classList.remove('show');
-    waiterStep = -1;
+  function showMenu() {
+    buildBubble();
+    wMode = 'menu';
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    hooks.focusWaiter?.();
+    renderBubble();
   }
+
+  function startWaiterIntro() { if (introSeen()) showMenu(); else startSteps(); }
 
   // بتتنادى كل فريم من main.js عشان الفقاعة تفضل ملزوقة في راس النادل
   function tickWaiter(anchor) {
@@ -868,12 +906,12 @@ export function createUI(backend, hooks) {
   });
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
-    toast, tickWaiter, startWaiterIntro,
+    toast, tickWaiter, startWaiterIntro, waiterMenu: () => { api.close(); hooks.nav?.(false); showMenu(); },
     // عدّاد الإشعارات للشريط العلوي برّه اللوحة
     notifications() { const v = backend.view(); seen = seen || loadSeen(); return backend.me() ? newCounts(v) : { mine: 0, tasks: 0 }; },
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
     maybeIntro() {
-      if (introShown || introSeen() || !backend.me()) return;
+      if (introShown || !backend.me()) return;
       introShown = true;
       if (!el.sheet.hidden) return;
       startWaiterIntro();
@@ -881,7 +919,7 @@ export function createUI(backend, hooks) {
     start() {
       if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); }
     },
-    open(t) { el.sheet.hidden = false; if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
+    open(t) { el.sheet.hidden = false; hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   return api;
