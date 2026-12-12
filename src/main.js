@@ -16,7 +16,7 @@ const world = createWorld($('stage'), { lite });
 const keys = new Set(); const touch = { f: 0, s: 0 };
 let near = null;
 
-const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); } });
+const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').classList.add('dim'); }, onClose: () => { $('hud').classList.remove('dim'); }, setWaiterTalking: on => world.setWaiterTalking?.(on) });
 ui.start();
 
 function updateHud() {
@@ -91,7 +91,9 @@ function loop(now) {
     const n = world.nearest();
     if (n !== near) { near = n; $('use').hidden = !n; $('use').textContent = n ? SPOTS[n].label : ''; $('tip').textContent = n ? 'اضغط E أو الزر' : 'اقترب من النادل أو من لوحة المهام'; }
   }
-  world.frame(dt); requestAnimationFrame(loop);
+  world.frame(dt);
+  ui.tickWaiter?.(world.waiterAnchor ? world.waiterAnchor() : null);
+  requestAnimationFrame(loop);
 }
 updateHud(); requestAnimationFrame(loop);
 

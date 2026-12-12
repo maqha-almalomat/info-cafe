@@ -1,6 +1,7 @@
 // الواجهة: شاشة الدخول + لوحة الطاولة (طلب، لوحة المهام، طلباتي، مهامي، رصيدي، الإدارة).
 import { CONFIG, DAY, CHAT, CHAT_STATUSES, STATUS_LABELS, CafeError, leaderboardRows, rankOf, nextRank, PRICES } from './domain.js';
 import { MEDIA, compressImage, audioMime, canRecord } from './media.js';
+import { playStep, stopVoice } from './audio.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -344,6 +345,7 @@ export function createUI(backend, hooks) {
     if (id === 'tasks') { markSeen('t', backend.view().tasks); hooks.onChange?.(); }
     clearInterval(chatTimer); chatTimer = null; chat = null;
     clearInterval(loungeTimer); loungeTimer = null;
+    if (id === 'intro') { api.close(); startWaiterIntro(); return; }
     if (id === 'rank') return loadRank();
     if (id === 'lounge') {
       loungeNode = null; loungeMsgs = []; loungeLoading = true;
@@ -589,7 +591,7 @@ export function createUI(backend, hooks) {
     saveSeen();
   }
 
-  const TABS = [['order', 'طلب جديد'], ['intro', '📖 إزاي بيشتغل'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['card', '🪪 بطاقتي'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -627,24 +629,76 @@ export function createUI(backend, hooks) {
     const sel = el.tabs.querySelector('.tab.sel');
     if (sel) el.tabs.scrollLeft = Math.max(0, sel.offsetLeft - 48);
   }
-  // ---------- صفحة التعريف (المرحلة 4): تخلي أول زائر يفهم المكان في 5 ثواني ----------
-  // ملاحظة: النص ده مسودة معروضة على أحمد للمراجعة، وأي تعديل منه بيتحط هنا وبس.
+  // ---------- تعريف من النادل (فقاعات كلام + صوت) ----------
+  // النادل هو اللي بيشرح المكان، خطوة خطوة، واللاعب بيدوس «التالي».
+  // الصوت بيتشغّل بعد الدوسة بس (سياسة المتصفحات)، ولو ملف الصوت مش موجود بنكمل بهدوء.
   const INTRO_KEY = 'info_cafe_intro_seen_v1';
   const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return true; } };
   const markIntroSeen = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* التخزين غير متاح */ } };
 
-  function introTab() {
-    const step = (icon, title, body) => h('div', { class: 'istep' },
-      h('span', { class: 'iicon' }, icon),
-      h('div', {}, h('b', {}, title), h('p', {}, body)));
-    return h('div', { class: 'intro' },
-      h('h2', { class: 'ititle' }, 'مقهى المعلومات'),
-      h('p', { class: 'ilead' }, 'هنا اللي يعرف حاجة بيساعد اللي محتاجها. تسأل سؤال، تحجز عليه نقاط، وأول واحد يجيب الإجابة الصح ياخد النقاط.'),
-      step('❓', 'عندك سؤال؟', 'اكتبه في «طلب جديد» وحط عليه 5 أو 15 نقطة. النقاط بتتحجز من رصيدك لحد ما تقبل الإجابة.'),
-      step('✅', 'عندك معلومة؟', 'افتح «لوحة المهام»، خد مهمة، ابعت الإجابة. لما صاحب السؤال يقبلها النقاط تبقى لك كاملة.'),
-      step('🪪', 'مفيش أسماء حقيقية', 'كل واحد هنا باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين. إنت بتبدأ من صفر: خد مهمة صغيرة، خد 5 نقاط، وبعدها تقدر تطلب.'),
-      h('button', { class: 'btn', onclick: () => { markIntroSeen(); goTab('board'); } }, 'يلا نبدأ — خد مهمة صغيرة'),
-      h('button', { class: 'btn ghost', onclick: () => { markIntroSeen(); goTab('order'); } }, 'عندي سؤال أعرضه'));
+  const WAITER_STEPS = [
+    'أهلًا بيك في مقهى المعلومات ☕',
+    'هنا اللي يعرف حاجة بيساعد اللي محتاجها: تسأل سؤال، تحجز عليه نقاط، واللي يجيب الإجابة الصح ياخد النقاط.',
+    'ولو معاك معلومة حد محتاجها: خد مهمة من اللوحة، ابعت الإجابة، ولما صاحب السؤال يقبلها النقاط تبقى لك كاملة.',
+    'مفيش أسماء حقيقية هنا — كل واحد باسم مستعار، ورئيس المجلس بس هو اللي يعرف مين مين.',
+    'وإنت بتبدأ من صفر: خد مهمة صغيرة، خد 5 نقاط، وبعدها تقدر تطلب. يلا نبدأ!',
+  ];
+  let waiterStep = -1;
+  let wBubble = null, bubbleText = null, bubbleDots = null;
+
+  function buildBubble() {
+    if (wBubble) return wBubble;
+    bubbleText = h('p', { class: 'bub-text' });
+    bubbleDots = h('div', { class: 'bub-dots' });
+    const next = h('button', { class: 'btn small', onclick: () => { nextWaiterStep(); } }, 'التالي');
+    const skip = h('button', { class: 'btn small ghost', onclick: () => { endWaiterIntro(); } }, 'تخطّي');
+    wBubble = h('div', { class: 'waiter-bub', role: 'dialog', 'aria-live': 'polite' },
+      h('div', { class: 'bub-tail' }),
+      bubbleText,
+      h('div', { class: 'bub-row' }, bubbleDots, h('div', { class: 'bub-btns' }, skip, next)));
+    document.body.append(wBubble);
+    return wBubble;
+  }
+
+  function renderBubble() {
+    if (!wBubble) return;
+    bubbleText.textContent = WAITER_STEPS[waiterStep] || '';
+    bubbleDots.replaceChildren(...WAITER_STEPS.map((_, i) => h('i', { class: i === waiterStep ? 'on' : '' })));
+    const btn = wBubble.querySelector('.btn.small:not(.ghost)');
+    if (btn) btn.textContent = waiterStep === WAITER_STEPS.length - 1 ? 'يلا نبدأ' : 'التالي';
+  }
+
+  function nextWaiterStep() {
+    waiterStep++;
+    if (waiterStep >= WAITER_STEPS.length) { endWaiterIntro(); return; }
+    renderBubble();
+    playStep(waiterStep + 1);          // الدوسة نفسها هي إذن المتصفح للصوت
+  }
+
+  function startWaiterIntro() {
+    buildBubble();
+    wBubble.classList.add('show');
+    hooks.setWaiterTalking?.(true);
+    waiterStep = -1;
+    nextWaiterStep();
+  }
+
+  function endWaiterIntro() {
+    markIntroSeen();
+    stopVoice();
+    hooks.setWaiterTalking?.(false);
+    if (wBubble) wBubble.classList.remove('show');
+    waiterStep = -1;
+  }
+
+  // بتتنادى كل فريم من main.js عشان الفقاعة تفضل ملزوقة في راس النادل
+  function tickWaiter(anchor) {
+    if (!wBubble || !wBubble.classList.contains('show') || !anchor) return;
+    const W = innerWidth, H = innerHeight;
+    const x = Math.max(150, Math.min(W - 150, anchor.x));
+    const y = Math.max(120, Math.min(H - 40, anchor.y));
+    wBubble.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
+    wBubble.classList.toggle('behind', !anchor.visible);
   }
 
   function orderTab() {
@@ -795,7 +849,7 @@ export function createUI(backend, hooks) {
   });
   $('sheetClose').addEventListener('click', () => api.close());
   const api = {
-    toast,
+    toast, tickWaiter, startWaiterIntro,
     // عدّاد الإشعارات للشريط العلوي برّه اللوحة
     notifications() { const v = backend.view(); seen = seen || loadSeen(); return backend.me() ? newCounts(v) : { mine: 0, tasks: 0 }; },
     // أول مرة بس: افتح صفحة التعريف لوحده عشان الزائر الجديد يفهم المكان قبل أي حاجة
@@ -803,7 +857,7 @@ export function createUI(backend, hooks) {
       if (introShown || introSeen() || !backend.me()) return;
       introShown = true;
       if (!el.sheet.hidden) return;
-      el.sheet.hidden = false; goTab('intro'); hooks.onOpen?.();
+      startWaiterIntro();
     },
     start() {
       if (backend.me()) el.auth.hidden = true; else { authShown = true; renderAuth(); }

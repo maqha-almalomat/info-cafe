@@ -190,6 +190,9 @@ export function createWorld(container, opts = {}) {
     ph.waiter.visible = false;
     waiterModel = instance(m, { fit: 'y', size: 1.84, x: 0, z: 0, parent: waiter, env: 0.9 });
     waiterModel.userData.baseY = 0.12;                   // يبص ناحية القاعة
+    // بنحفظ الشكل الأصلي عشان الحركة الإجرائية تتحرك حواليه من غير ما تخرّب المقاس
+    waiterModel.userData.baseScale = waiterModel.scale.x;
+    waiterModel.userData.basePos = waiterModel.position.clone();
   });
 
   load('chair').then(m => {
@@ -267,20 +270,41 @@ export function createWorld(container, opts = {}) {
   function resize() { const W = container.clientWidth || innerWidth, H = container.clientHeight || innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.fov = W / H < 1 ? 94 : 72; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize);
 
+  // موضع راس النادل على الشاشة (عشان فقاعة الكلام تقف جنبه) + حالة الكلام
+  let talking = false, talkT = 0;
+  const anchorV = new THREE.Vector3();
+  function waiterAnchor() {
+    anchorV.set(waiter.position.x, 2.02, waiter.position.z).project(camera);
+    const W = container.clientWidth || innerWidth, H = container.clientHeight || innerHeight;
+    return { x: (anchorV.x * 0.5 + 0.5) * W, y: (-anchorV.y * 0.5 + 0.5) * H, visible: anchorV.z < 1 && Math.abs(anchorV.x) < 1.4 };
+  }
+  function setWaiterTalking(on) { talking = !!on; talkT = 0; }
+
   let t = 0;
   function frame(dt) {
     t += dt;
     camera.position.set(player.x, 1.62 + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    // النادل: يلف ناحية اللاعب، يتنفس، ويهزّ راسه بلطف وهو بيتكلم
+    const toPlayer = Math.atan2(player.x - waiter.position.x, player.z - waiter.position.z);
+    const wantYaw = Math.max(-0.65, Math.min(0.65, toPlayer));
+    waiter.rotation.y += (wantYaw - waiter.rotation.y) * Math.min(1, dt * 2.2);
+    if (talking) talkT += dt;
+    const nod = talking ? Math.sin(talkT * 3.1) * 0.035 : Math.sin(t * 0.9) * 0.008;
     if (waiterModel) {
-      // ميل بسيط جدًا بدل التجمد
-      waiterModel.rotation.y = waiterModel.userData.baseY + Math.sin(t * 0.7) * 0.018;
+      const ud = waiterModel.userData;
+      const breathe = 1 + Math.sin(t * 1.7) * 0.007;
+      waiterModel.scale.setScalar(ud.baseScale * breathe);
+      waiterModel.position.set(ud.basePos.x, ud.basePos.y + Math.sin(t * 1.7) * 0.006, ud.basePos.z);
+      waiterModel.rotation.y = ud.baseY + Math.sin(t * 0.7) * 0.012;
+      waiterModel.rotation.x = nod;                      // إيماءة راس خفيفة
+      waiterModel.rotation.z = Math.sin(t * 0.6) * 0.006; // ميل جانبي بسيط
     } else if (head) {
-      const toP = Math.atan2(player.x - waiter.position.x, player.z - waiter.position.z); head.rotation.y += (Math.max(-0.9, Math.min(0.9, toP)) - head.rotation.y) * Math.min(1, dt * 3);
+      head.rotation.y += (0 - head.rotation.y) * Math.min(1, dt * 3);   // المجموعة نفسها بتلف ناحية اللاعب
       torso.scale.y = 1 + Math.sin(t * 1.8) * 0.006; arms[0].rotation.x = Math.sin(t * 0.9) * 0.05;
     }
     lamps.forEach((l, i) => { l.intensity = 5.5 + Math.sin(t * 2 + i) * 0.12; });
     renderer.render(scene, camera);
   }
   setQuality(LITE ? 'low' : 'medium');
-  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE };
+  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, waiterAnchor, setWaiterTalking };
 }
