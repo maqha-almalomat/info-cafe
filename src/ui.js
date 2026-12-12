@@ -1340,7 +1340,7 @@ export function createUI(backend, hooks) {
     if (!betsData.length) { out.push(note('مفيش رهانات دلوقتي.')); return out; }
     for (const b of betsData) {
       const mine = b.mine;
-      const statusLabel = { open: 'مفتوح', closed: 'مقفول — مستني النتيجة', settled: 'خلص', void: 'اتلغى' }[b.status] || b.status;
+      const statusLabel = { open: 'مفتوح', closed: 'مقفول ومستني النتيجة', settled: 'خلص ودفع', void: 'اتلغى' }[b.status] || b.status;
       out.push(h('div', { class: 'card' },
         h('div', { class: 'cardhead' }, h('b', {}, b.question), h('span', { class: 'st' }, statusLabel)),
         h('div', { class: 'meta' }, `المجموع ${b.total} نقطة • ${b.players} لاعب`),
@@ -1356,13 +1356,24 @@ export function createUI(backend, hooks) {
           out.push(h('div', { class: 'rulerow' }, pred, h('button', { class: 'btn small', onclick: () => stake(b, pred.value) }, 'حجز')));
         }
       }
+      // القفل مش هو الدفع: أول ما يتقفل، نفس المكان بيطلب الإجابة على طول
       if (chair && b.status === 'open') {
-        out.push(h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.betClose(b.id); betsData = await backend.betsList(); }, 'اتقفل الرهان'); render(); } }, 'اقفل الرهان'));
+        out.push(h('button', { class: 'btn small ghost', onclick: async () => {
+          await run(async () => { await backend.betClose(b.id); betsData = await backend.betsList(); }, 'اتقفل — اكتب الإجابة تحت عشان النقاط تتدفع');
+          render();
+        } }, 'اقفل الرهان (مش بيدفع)'));
       }
       if (chair && (b.status === 'open' || b.status === 'closed')) {
-        const ans = h('input', { placeholder: 'الإجابة الصحيحة', value: '' });
-        out.push(h('div', { class: 'rulerow' }, ans,
-          h('button', { class: 'btn small', onclick: async () => { await run(async () => { const r = await backend.betSettle(b.id, ans.value); betsData = await backend.betsList(); toast('اتسجلت النتيجة — كسبانين: ' + ((r && r.winners) || 0)); }, 'اتسجلت النتيجة'); render(); } }, 'سجّل النتيجة'),
+        const waiting = b.status === 'closed';
+        const ans = h('input', { placeholder: waiting ? 'الإجابة الصحيحة (مثال: نعم)' : 'الإجابة الصحيحة', value: '' });
+        if (waiting) setTimeout(() => { try { ans.focus(); } catch { /* مش مهم */ } }, 30);
+        out.push(h('div', { class: waiting ? 'form' : 'rulerow' },
+          waiting ? h('label', {}, 'مقفول ومستني النتيجة — اكتب الإجابة وسجّلها، وهنا اللي بيدفع النقاط') : null,
+          ans,
+          h('button', { class: 'btn' + (waiting ? '' : ' small'), onclick: async () => {
+            await run(async () => { const r = await backend.betSettle(b.id, ans.value); betsData = await backend.betsList(); toast('اتسجلت النتيجة — كسبانين: ' + ((r && r.winners) || 0)); }, 'اتسجلت النتيجة');
+            render();
+          } }, waiting ? 'سجّل النتيجة وادفع' : 'سجّل النتيجة'),
           h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.betVoid(b.id); betsData = await backend.betsList(); }, 'اتلغى الرهان ورجعت الحجوزات'); render(); } }, 'إلغاء')));
       }
     }
