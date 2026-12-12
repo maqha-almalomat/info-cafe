@@ -251,6 +251,7 @@ export function createWorld(container, opts = {}) {
     w.goHome = () => w.walkTo(w.home.x, w.home.z);
     w.faceTo = (tx, tz) => { group.userData.faceYaw = Math.atan2(tx - group.position.x, tz - group.position.z); };
 
+    if (!modelName) return w;
     loadGltf(modelName).then(g => {
       if (!g) return;
       const root = g.scene;
@@ -304,7 +305,7 @@ export function createWorld(container, opts = {}) {
   }
 
   // النادلة تخدم الترابيزات، ونادل الاستقبال واقف عند البار
-  const serve = makeWaiter(opts.waiterModel || 'waiter-b', SPOTS.waiter.x, SPOTS.waiter.z,
+  const serve = makeWaiter(opts.waiterModel === undefined ? null : opts.waiterModel, SPOTS.waiter.x, SPOTS.waiter.z,
     opts.waiterYaw !== undefined ? opts.waiterYaw : 0,
     opts.waiterTint !== undefined ? opts.waiterTint : 0xf2e4d2);
 
@@ -342,10 +343,14 @@ export function createWorld(container, opts = {}) {
   }
   if (opts.staticWaiter) makeStatic(opts.staticWaiter.model, opts.staticWaiter.x, opts.staticWaiter.z, opts.staticWaiter.yaw || 0, opts.staticWaiter.tint === undefined ? 0xf2e4d2 : opts.staticWaiter.tint);
   // ورا البار: نادل Mint ونادلة Mint — مجسمين ثابتين، حركتهم بالكود (تنفّس وميل)
-  const barStaff = opts.barStaff || [
-    { model: 'waiter', x: -1.15, z: -4.15, yaw: 0 },
-    { model: 'mint-waitress-a', x: 1.25, z: -4.15, yaw: 0 },
+  // قدام البار: نادل Mint على الشمال ونادلة Mint على اليمين، على الطرفين
+  const frontStaff = opts.frontStaff || [
+    { model: 'waiter', x: -3.5, z: -2.25, yaw: 0 },
+    { model: 'mint-waitress-a', x: 3.5, z: -2.25, yaw: 0 },
   ];
+  if (!opts.noFrontStaff) for (const f of frontStaff) makeStatic(f.model, f.x, f.z, f.yaw || 0, f.tint === undefined ? 0xf2e4d2 : f.tint);
+  // ورا البار: واحد من نفس العيلة بدون صينية
+  const barStaff = opts.barStaff || [{ model: 'manager', x: 0.35, z: -4.25, yaw: 0 }];
   if (!opts.noBarStaff) for (const b of barStaff) makeStatic(b.model, b.x, b.z, b.yaw || 0, b.tint === undefined ? 0xf2e4d2 : b.tint);
 
   // لافتات نصية (للمقارنات والصور التوضيحية)
@@ -589,7 +594,7 @@ export function createWorld(container, opts = {}) {
     waiterAnchor, setWaiterTalking, focusWaiter,
     waiterWalkTo, waiterGoHome, waiterFaceTo, waiterPos, waiterPost: WAITER_POST,
     isRigged: () => !!(serve.model && serve.model.userData.rigged),
-    waitersReady: () => !!serve.ready,
+    waitersReady: () => !!(serve.ready || !serve.model) && statics.every(x => x.ready),
     staticsReady: () => statics.every(x => x.ready),
     nearestTable, seatAt, standUp, isSeated, waiterSpotAtTable, setTableBadge, tablePos: i => ({ x: TABLES[i][0], z: TABLES[i][1] }) };
 }
