@@ -167,6 +167,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .bub-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bub-item { background: rgba(255,207,138,.08); border: 1px solid rgba(255,207,138,.35); color: #f3e6d6; border-radius: 12px; padding: 11px 10px; font: inherit; font-size: 14px; text-align: center; cursor: pointer; }
 .bub-item:active { background: rgba(255,207,138,.2); }
+.bub-menu > .bub-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .bub-note { font-size: 12px; opacity: .8; max-width: 60%; }
 @media (max-width: 480px) {
   .waiter-bub { width: min(360px, 94vw); padding: 10px 12px; }
