@@ -617,6 +617,10 @@ export class SupabaseBackend {
   async missionAssign(profileId, text, points) { return await this.client.rpc('cafe_mission_assign', { p_profile_id: profileId, p_text: text, p_points: Number(points) }); }
   async missionReview(id, approve, note) { const r = await this.client.rpc('cafe_mission_review', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
   async missionList() { return await this.client.rpc('cafe_mission_list'); }
+  // مهمة اليوم
+  async dailyToday() { return await this.client.rpc('cafe_daily_today'); }
+  async dailyClaim() { const r = await this.client.rpc('cafe_daily_claim'); await this.refresh(); return r; }
+  async dailySet(text, points) { return await this.client.rpc('cafe_daily_set', { p_text: text, p_points: Number(points) }); }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {

@@ -230,3 +230,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .pick { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; }
 .pickhead { cursor: pointer; }
 .cardrow.open { border-color: rgba(255,207,138,.45); }
+
+/* مهمة اليوم على شاشة المقهى: شريحة صغيرة تحت الشريط العلوي، بتختفي لما تخلص */
+.dailychip{position:absolute;top:calc(52px + env(safe-area-inset-top));inset-inline-start:8px;max-width:min(78vw,420px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;text-align:start}
+.dailychip.done{color:var(--gold);opacity:.9}

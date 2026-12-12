@@ -793,6 +793,32 @@ export function createUI(backend, hooks) {
   let wBubble = null, bubBody = null, bubRow = null, bubWho = null;
   let greetName = '';   // آخر اسم ظهر في الترحيب — بنعيد الرسم لو الاسم المستعار وصل بعد كده
 
+  // ===== مهمة اليوم على شاشة المقهى =====
+  let dailyState = null;
+  async function refreshDaily() {
+    const chip = document.getElementById('daily');
+    if (!chip) return;
+    if (!backend.me()) { chip.hidden = true; return; }
+    try { dailyState = await backend.dailyToday(); } catch { dailyState = null; }
+    if (!dailyState) { chip.hidden = true; return; }
+    chip.hidden = false;
+    chip.classList.toggle('done', !!dailyState.mine);
+    chip.textContent = dailyState.mine
+      ? '✓ مهمة اليوم خلصت'
+      : `☀️ مهمة اليوم: ${dailyState.text} (+${dailyState.points})`;
+  }
+  document.addEventListener('click', async e => {
+    const chip = e.target.closest && e.target.closest('#daily');
+    if (!chip || !dailyState) return;
+    if (dailyState.mine) { api.open('board'); return; }
+    await run(async () => {
+      const r = await backend.dailyClaim();
+      dailyState = await backend.dailyToday();
+      toast('خلصت مهمة اليوم — خدت ' + ((r && r.points) || 0) + ' نقطة');
+    }, 'اتسجلت مهمة اليوم');
+    refreshDaily();
+  });
+
   function buildBubble() {
     if (wBubble) return wBubble;
     bubWho = h('div', { class: 'bub-who' });
@@ -1512,6 +1538,7 @@ export function createUI(backend, hooks) {
   // لا نعيد بناء شاشة الدخول مع كل تحديث من الخادم: إعادة البناء أثناء الكتابة تمسح ما كتبه المستخدم
   let authShown = false, recoveryShown = false;
   backend.subscribe(() => {
+    refreshDaily();
     if (!backend.me()) {
       el.auth.hidden = false; el.sheet.hidden = true;
       // لينك استعادة كلمة المرور يصل بعد أول رسم للشاشة، فلازم نعرض شاشة كلمة المرور الجديدة
