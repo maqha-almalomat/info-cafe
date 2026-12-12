@@ -316,15 +316,22 @@ export function createWorld(container, opts = {}) {
   // بديل خفيف لمجسمات الطقم في الوضع الخفيف: تلات مجسمات صغيرة بأشكال ومادة مشتركة
   // (٩ نداءات رسم للطقم كله) بدل ما الشخصيات تبقى غير موجودة واللافتة والكلام يبقوا معلّقين في الهوا.
   const standGeo = {
-    legs: new THREE.CylinderGeometry(0.09, 0.08, 0.82, 8),
+    leg: new THREE.CylinderGeometry(0.075, 0.07, 0.82, 8),
     torso: new THREE.CylinderGeometry(0.2, 0.17, 0.62, 10),
-    head: new THREE.SphereGeometry(0.135, 12, 10),
+    apron: new THREE.BoxGeometry(0.34, 0.5, 0.04),
+    neck: new THREE.CylinderGeometry(0.055, 0.06, 0.1, 8),
+    head: new THREE.SphereGeometry(0.145, 14, 12),
+    hair: new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
   };
+  const hairM = mat(0x1c120d, 0.9);
   function standIn() {
     const g = new THREE.Group();
-    const legs = new THREE.Mesh(standGeo.legs, pants); legs.position.y = 0.41; g.add(legs);
+    for (const x of [-0.1, 0.1]) { const l = new THREE.Mesh(standGeo.leg, pants); l.position.set(x, 0.41, 0); g.add(l); }
     const torso = new THREE.Mesh(standGeo.torso, shirt); torso.position.y = 1.13; g.add(torso);
-    const head = new THREE.Mesh(standGeo.head, skin); head.position.y = 1.62; g.add(head);
+    const ap = new THREE.Mesh(standGeo.apron, apron); ap.position.set(0, 0.98, 0.16); g.add(ap);
+    const neck = new THREE.Mesh(standGeo.neck, skin); neck.position.y = 1.48; g.add(neck);
+    const head = new THREE.Mesh(standGeo.head, skin); head.position.y = 1.65; g.add(head);
+    const hair = new THREE.Mesh(standGeo.hair, hairM); hair.position.y = 1.66; g.add(hair);
     g.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = true; } });
     return g;
   }
