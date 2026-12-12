@@ -1,14 +1,14 @@
 // service worker بسيط: بيخلي الموقع يتثبت كتطبيق ويفتح لو النت فصل.
 // سياسة التخزين: «الشبكة الأول» لكل حاجة من نفس الموقع، والكاش بديل لو النت قطع.
 // كده أي تحديث بننشره بيوصل فورًا وما بنخدمش نسخة قديمة. طلبات Supabase ما بتتخزنش خالص.
-const VERSION = 'info-cafe-v2';
+const VERSION = 'info-cafe-v3';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'src/boot.js', 'src/config.js', 'src/domain.js', 'src/main.js', 'src/media.js',
   'src/store.js', 'src/supabase.js', 'src/three.js', 'src/ui.js', 'src/world.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'src/audio.js',
-  'audio/waiter-1.mp3', 'audio/waiter-2.mp3', 'audio/waiter-3.mp3', 'audio/waiter-4.mp3', 'audio/waiter-5.mp3',
+  'audio/waiter-1.mp3',   // الباقي بيتحمّل عند الطلب
 ];
 
 self.addEventListener('install', e => {
@@ -28,6 +28,18 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;   // Supabase وغيره: شبكة بس، مفيش كاش
+  const url2 = new URL(req.url);
+  // الملفات الثابتة (مشهد/صوت/صور/خطوط): من الكاش الأول وبعدين الشبكة — أسرع بكتير في الزيارات المتكررة
+  if (/\.(?:glb|mp3|webp|png|jpg|jpeg|woff2)$/.test(url2.pathname)) {
+    e.respondWith((async () => {
+      const hit = await caches.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok && res.type === 'basic') { const c = await caches.open(VERSION); c.put(req, res.clone()); }
+      return res;
+    })());
+    return;
+  }
   e.respondWith((async () => {
     try {
       const res = await fetch(req);

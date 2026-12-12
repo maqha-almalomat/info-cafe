@@ -56,18 +56,30 @@ export function createWorld(container, opts = {}) {
   // ----- الإضاءة المحيطة من خريطة HDRI (Poly Haven، CC0) -----
   // أهم خطوة في الواقعية: الانعكاسات والضوء المحيط بقت من صورة مكان حقيقي بدل لون مسطح.
   const pmrem = new THREE.PMREMGenerator(renderer);
-  if (!LITE) new RGBELoader().load(ASSETS + 'env/warm_restaurant_night_1k.hdr', (t) => {
+  if (!LITE && !IS_MOBILE) new RGBELoader().load(ASSETS + 'env/warm_restaurant_night_1k.hdr', (t) => {
     t.mapping = THREE.EquirectangularReflectionMapping;
     scene.environment = pmrem.fromEquirectangular(t).texture;
     t.dispose();
   }, undefined, (e) => console.warn('env map: تعذّر تحميل خريطة الإضاءة', e));
+  // الموبايل: بيئة صغيرة مرسومة بالكود بدل ملف HDR بحجم 1.4 ميجا — نفس الإحساس الدافي من غير تحميل
+  if (!LITE && IS_MOBILE) {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 32;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, 32);
+    grad.addColorStop(0, '#241608'); grad.addColorStop(0.45, '#5a3a22'); grad.addColorStop(1, '#120b08');
+    g.fillStyle = grad; g.fillRect(0, 0, 64, 32);
+    g.fillStyle = '#ffd9a0'; g.beginPath(); g.arc(32, 9, 5, 0, Math.PI * 2); g.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+    scene.environment = pmrem.fromEquirectangular(t).texture; t.dispose();
+  }
 
   // الأرضية: خشب حقيقي بخرائط لون + نتوء + خشونة، وعليها طبقة ورنيش
   // (clearcoat) عشان تلمع وتعكس ضوء المقهى بدل ما تبقى مطفية.
   const tl = new THREE.TextureLoader();
-  const floorMap = tl.load(ASSETS + 'tex/floor_diff.jpg'); floorMap.colorSpace = THREE.SRGBColorSpace;
-  const floorNor = tl.load(ASSETS + 'tex/floor_nor.jpg');
-  const floorRough = tl.load(ASSETS + 'tex/floor_rough.jpg');
+  const floorMap = tl.load(ASSETS + 'tex/floor_diff.webp'); floorMap.colorSpace = THREE.SRGBColorSpace;
+  const floorNor = tl.load(ASSETS + 'tex/floor_nor.webp');
+  const floorRough = tl.load(ASSETS + 'tex/floor_rough.webp');
   for (const t of [floorMap, floorNor, floorRough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 6); t.anisotropy = 8; }
   const floorM = new THREE.MeshPhysicalMaterial({
     map: floorMap, normalMap: floorNor, roughnessMap: floorRough,

@@ -681,6 +681,7 @@ export function createUI(backend, hooks) {
   let introStarted = false;
   let waiterStep = -1;
   let wBubble = null, bubBody = null, bubRow = null;
+  let greetName = '';   // آخر اسم ظهر في الترحيب — بنعيد الرسم لو الاسم المستعار وصل بعد كده
 
   function buildBubble() {
     if (wBubble) return wBubble;
@@ -750,6 +751,7 @@ export function createUI(backend, hooks) {
 
   function startSteps() {
     buildBubble();
+    greetName = meName();
     wMode = 'steps';
     introStarted = false;
     waiterStep = 0;
@@ -773,6 +775,11 @@ export function createUI(backend, hooks) {
   // بتتنادى كل فريم من main.js عشان الفقاعة تفضل ملزوقة في راس النادل
   function tickWaiter(anchor) {
     if (!wBubble || !wBubble.classList.contains('show') || !anchor) return;
+    // الاسم المستعار ممكن يوصل من الخادم بعد ما الفقاعة ظهرت — نحدّث الترحيب أول ما يوصل
+    if (wMode === 'steps' && waiterStep <= 0) {
+      const n = meName();
+      if (n && n !== greetName) { greetName = n; renderBubble(); }
+    }
     const W = innerWidth, H = innerHeight;
     const halfW = Math.min(180, W * 0.39);
     const x = Math.max(halfW + 6, Math.min(W - halfW - 6, anchor.x));
