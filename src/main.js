@@ -118,6 +118,24 @@ function loop(now) {
 }
 updateHud(); requestAnimationFrame(loop);
 
+// عدّاد أداء اختياري (يظهر لو فتحت الموقع بـ ?perf=1) — عشان نقيس FPS على جهاز حقيقي
+if (/[?&]perf=1/.test(location.search)) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;bottom:8px;inset-inline-end:8px;z-index:9999;background:rgba(0,0,0,.75);color:#7fff9f;font:12px/1.4 monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre;direction:ltr;text-align:left';
+  document.body.append(box);
+  let n = 0, t0 = performance.now();
+  const tick = () => {
+    n++; const dt = performance.now() - t0;
+    if (dt >= 500) {
+      const r = world.renderer, info = r && r.info ? r.info.render : null;
+      box.textContent = `${(n * 1000 / dt).toFixed(1)} fps\n${info ? info.calls : 0} calls\n${info ? info.triangles : 0} tri\npr ${r ? r.getPixelRatio().toFixed(2) : 0}`;
+      n = 0; t0 = performance.now();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 // PWA: تسجيل الـservice worker عشان الموقع يتثبت كتطبيق ويفتح لو النت فصل
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => {
