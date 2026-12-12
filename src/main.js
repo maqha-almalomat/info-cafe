@@ -51,6 +51,7 @@ const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').cla
   worldReady: () => !!world.ready,
   focusManager: () => world.focusManager?.(),
   focusStaff: who => world.focusStaff?.(who),
+  focusStaffAt: (who, from) => world.focusStaffAt?.(who, from),
   snapToStaff: who => world.focusStaff?.(who, true),
   standUp: () => world.standUp?.(),
   waiterSpotAtTable: i => world.waiterSpotAtTable?.(i),

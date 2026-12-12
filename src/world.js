@@ -502,6 +502,18 @@ export function createWorld(container, opts = {}) {
     if (snap) { player.x = spot.x; player.z = spot.z; player.yaw = spot.yaw; player.pitch = spot.pitch; camGlide = null; clampRoom(); return; }
     camGlide = spot;
   }
+  // نفس فكرة focusStaff، بس بنحدد منين نبص: نقطة ثابتة في أرض القاعة،
+  // عشان الكاميرا ما تروحش جوه البار لو اللاعب واقف جنب حد تاني.
+  function focusStaffAt(which = 'waiter', from) {
+    const p = headOf(which);
+    const dist = which === 'manager' ? 2.2 : 1.9;
+    const ox = from && Number.isFinite(from.x) ? from.x : player.x;
+    const oz = from && Number.isFinite(from.z) ? from.z : player.z;
+    const dx = ox - p.x, dz = oz - p.z, d = Math.hypot(dx, dz) || 1;
+    const px = Math.max(-6.9, Math.min(6.9, p.x + (dx / d) * dist));
+    const pz = Math.max(-2.35, Math.min(6.3, p.z + (dz / d) * dist));
+    camGlide = { x: px, z: pz, yaw: Math.atan2(-(p.x - px), -(p.z - pz)), pitch: -0.02 };
+  }
   const focusWaiter = () => focusStaff('waiter');
   const focusManager = () => focusStaff('manager');
   function glide(dt) {
@@ -549,7 +561,7 @@ export function createWorld(container, opts = {}) {
     let dy = yawBar - syaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     // لفّة صغيرة ناحية البار بس — كفاية إن اللي في القاعة يبان، ومش كفاية
     // تطلّع التربيزة بره الكادر (الكادر في البورتريه ضيق)
-    syaw += dy * 0.34;
+    syaw += dy * 0.40;
     // انزلاق الكاميرا للكرسي بدل النقل الفوري، والقعدة بتتحسب لما توصل.
     // بترجّع Promise بيتحل لما الكاميرا توصل الكرسي فعلًا.
     // القعدة: نبص على التربيزة وعلى اللي قدامنا في مستوى العين — مش على السقف
@@ -673,7 +685,7 @@ export function createWorld(container, opts = {}) {
   }
   setQuality(LITE ? 'low' : 'medium');
   return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, isMobile: IS_MOBILE,
-    waiterAnchor, staffAnchor, setWaiterTalking, focusWaiter, focusManager, focusStaff, staff,
+    waiterAnchor, staffAnchor, setWaiterTalking, focusWaiter, focusManager, focusStaff, focusStaffAt, staff,
     waiterWalkTo, waiterGoHome, waiterFaceTo, waiterPos, waiterPost: WAITER_POST,
     isRigged: () => !!(serve.model && serve.model.userData.rigged),
     waitersReady: () => !!(serve.ready || !serve.model) && statics.every(x => x.ready),
