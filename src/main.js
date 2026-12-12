@@ -1,4 +1,4 @@
-import { createWorld, SPOTS } from './world.js';
+
 import { createBackend } from './store.js';
 import { createUI } from './ui.js';
 
@@ -12,7 +12,28 @@ try {
   const conn = navigator.connection || {};
   if (!lite && (conn.saveData || /^(slow-2g|2g|3g)$/.test(conn.effectiveType || ''))) lite = true;
 } catch { /* المتصفح مش بيدعم */ }
-const world = createWorld($('stage'), { lite });
+// المشهد بيتحمّل بعد الدخول بس: شاشة التسجيل مش محتاجة three.js ولا المجسمات (أول تحميل أخف بكتير)
+let SPOTS = {};
+let worldBooting = false;
+const world = {
+  ready: false, lite, renderer: null,
+  frame() {}, move() {}, look() {}, teleport() {}, setQuality() {}, resize() {},
+  nearest() { return null; }, waiterAnchor() { return null; },
+  setWaiterTalking() {}, focusWaiter() {},
+};
+async function bootWorld() {
+  if (worldBooting || world.ready) return;
+  worldBooting = true;
+  try {
+    const m = await import('./world.js');
+    SPOTS = m.SPOTS;
+    Object.assign(world, m.createWorld($('stage'), { lite }), { ready: true });
+    $('qual').value = 'medium';
+  } catch (e) {
+    worldBooting = false;
+    console.error('تعذّر تحميل المشهد', e);
+  }
+}
 const keys = new Set(); const touch = { f: 0, s: 0 };
 let near = null;
 
@@ -23,6 +44,7 @@ function updateHud() {
   const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
   $('waiterFab').hidden = !me;
   if (me) {
+    bootWorld();
     const rank = backend.rank ? backend.rank() : '';
     // على الموبايل: الاسم المستعار + كلمة الدور بس (من غير نقط قبلها)، والرتبة تتحول للبوب أب
     const roleWord = me.role === 'chair' ? 'رئيس' : 'عضو';
