@@ -696,6 +696,7 @@ export function createUI(backend, hooks) {
     buildBubble();
     wBubble.classList.add('show');
     hooks.setWaiterTalking?.(true);
+    hooks.focusWaiter?.();          // الكاميرا تقرب من النادل عشان الشرح يبان
     introStarted = false;
     waiterStep = 0;
     renderBubble();

@@ -38,6 +38,7 @@ export function createWorld(container, opts = {}) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120b08); scene.fog = new THREE.Fog(0x120b08, 16, 34);
   const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
   const player = { x: 0, z: 6, yaw: 0, pitch: 0 };
+  let camGlide = null;   // انزلاق ناعم للكاميرا ناحية النادل وقت الشرح
 
   const mat = (c, r = 0.7, m = 0, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, envMapIntensity: 0.75, ...extra });
   const add = (parent, geo, m, x = 0, y = 0, z = 0, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
@@ -252,10 +253,11 @@ export function createWorld(container, opts = {}) {
     for (const b of blockers) { let dx = player.x - b.x, dz = player.z - b.z, dist = Math.hypot(dx, dz); if (dist < b.r) { if (!dist) { dx = 1; dz = 0; dist = 1; } player.x = b.x + dx / dist * b.r; player.z = b.z + dz / dist * b.r; } }
   };
   function move(forward, strafe, dt, speed = 3.2) {
+    if (forward || strafe) camGlide = null;
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
     player.x += (-s * forward + c * strafe) * speed * dt; player.z += (-c * forward - s * strafe) * speed * dt; clamp();
   }
-  function look(dyaw, dpitch) { player.yaw -= dyaw; player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - dpitch)); }
+  function look(dyaw, dpitch) { camGlide = null; player.yaw -= dyaw; player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - dpitch)); }
   function nearest() {
     let best = null, bd = 1e9;
     for (const [id, p] of Object.entries(SPOTS)) { const dist = Math.hypot(player.x - p.x, player.z - p.z); if (dist < p.near && dist < bd) { best = id; bd = dist; } }
@@ -281,8 +283,25 @@ export function createWorld(container, opts = {}) {
   function setWaiterTalking(on) { talking = !!on; talkT = 0; }
 
   let t = 0;
+  // لما النادل يبدأ يشرح، الكاميرا تقرب منه بهدوء بدل ما يفضل بعيد في نص القاعة
+  function focusWaiter() { camGlide = { x: 0, z: -0.5, yaw: 0, pitch: -0.06 }; }
+  function glide(dt) {
+    if (!camGlide) return;
+    const k = Math.min(1, dt * 2.6);
+    player.x += (camGlide.x - player.x) * k;
+    player.z += (camGlide.z - player.z) * k;
+    let dy = camGlide.yaw - player.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    player.yaw += dy * k;
+    player.pitch += (camGlide.pitch - player.pitch) * k;
+    if (Math.hypot(camGlide.x - player.x, camGlide.z - player.z) < 0.05 && Math.abs(dy) < 0.02) {
+      player.x = camGlide.x; player.z = camGlide.z; player.pitch = camGlide.pitch; camGlide = null;
+    }
+    clamp();
+  }
+
   function frame(dt) {
     t += dt;
+    glide(dt);
     camera.position.set(player.x, 1.62 + Math.sin(t * 1.2) * 0.003, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     // النادل: يلف ناحية اللاعب، يتنفس، ويهزّ راسه بلطف وهو بيتكلم
     const toPlayer = Math.atan2(player.x - waiter.position.x, player.z - waiter.position.z);
@@ -306,5 +325,5 @@ export function createWorld(container, opts = {}) {
     renderer.render(scene, camera);
   }
   setQuality(LITE ? 'low' : 'medium');
-  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, waiterAnchor, setWaiterTalking };
+  return { move, look, nearest, teleport, frame, setQuality, resize, player, renderer, lite: LITE, waiterAnchor, setWaiterTalking, focusWaiter };
 }
