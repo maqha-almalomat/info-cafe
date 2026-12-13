@@ -208,8 +208,8 @@ export function createUI(backend, hooks) {
       go,
       !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
       signup ? h('p', { class: 'hint' }, 'الاسم المستعار هو اللي بيظهر لأعضاء المقهى. اختاره زي ما تحب.') : null,
-      h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.'),
-      h('p', { class: 'hint ver' }, 'نسخة الموقع: ' + appVersion())));
+      h('p', { class: 'hint' }, 'كل عضو يرى ما يخصه فقط.'),
+      ));
   }
 
   // ---------- مكوّنات ----------
@@ -454,7 +454,7 @@ export function createUI(backend, hooks) {
           h('button', { class: 'btn small ghost', onclick: () => privateReply(c.id, 'refuse') }, 'رفض'))));
     }
     out.push(h('h3', {}, 'دردشة جديدة'));
-    if (!privMembers) { ensureMembers().then(() => render()); out.push(note('بنجيب أعضاء المقهى…')); }
+    if (!privMembers) { ensureMembers().then(() => render()); out.push(note('لحظة…')); }
     else if (!privMembers.length) out.push(note('مفيش أعضاء تانيين في المقهى لسه.'));
     else {
       const boxes = privMembers.map(m => { const cb = h('input', { type: 'checkbox', value: m.id }); return { m, cb, node: h('label', { class: 'pick' }, cb, h('span', {}, m.alias)) }; });
@@ -644,7 +644,7 @@ export function createUI(backend, hooks) {
     if (r.status === 'rejected') x.push(note('رفضت الإجابة. لمقدمها مهلة للاعتراض، وبعدها يُعاد فتح الطلب.'));
     if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
-    if (r.status === 'final') x.push(note('نهائي. انتقلت النقاط لمقدم الإجابة بعد خصم نسبة الموقع.'));
+    if (r.status === 'final') x.push(note('نهائي. انتقلت النقاط لمقدم الإجابة.'));
     x.push(mediaBtn(r));
     const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
@@ -727,7 +727,13 @@ export function createUI(backend, hooks) {
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
-    const v = backend.view(), tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
+    const v = backend.view();
+    let tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
+    // الباب اللي مش متاح ما يظهرش أصلًا (مش تبويب فاضي بيقول «مش متاحة»)
+    if (priv && priv.unavailable) {
+      tabs = tabs.filter(([id]) => id !== 'private');
+      if (tab === 'private') tab = 'order';
+    }
     el.who.textContent = `${backend.me().pseudonym || backend.me().name} • ${backend.points()} نقطة`;
     seen = seen || loadSeen();
     const nn = newCounts(v);
@@ -899,7 +905,6 @@ export function createUI(backend, hooks) {
       const st = TOUR[tourStep] || TOUR[0];
       const dots = h('div', { class: 'bub-dots' }, ...TOUR.map((_, i) => h('i', { class: i === tourStep ? 'on' : '' })));
       const body = [h('p', { class: 'bub-text' }, st.text)];
-      if (st.soon) body.push(h('p', { class: 'hint' }, 'البند ده لسه مش جاهز — «قريبًا»'));
       bubBody.replaceChildren(...body);
       bubRow.replaceChildren(dots, h('div', { class: 'bub-btns' },
         h('button', { class: 'btn small ghost', onclick: () => endGuide() }, 'توقّف'),
@@ -909,10 +914,11 @@ export function createUI(backend, hooks) {
     if (wMode === 'service') {
       const list = MENUS[wWho] || [];
       // البند اللي لسه مش مبني بيتعلّم «قريبًا» وبشكل مختلف، عشان ما يبانش شغال
-      const items = list.map(it => h('button', {
-        class: 'bub-item' + (svcKey === it.key ? ' sel' : '') + (it.ready ? '' : ' soon'),
+      // البند اللي لسه مش مبني مش بيظهر خالص — مفيش وعود بـ«قريبًا»
+      const items = list.filter(it => it.ready).map(it => h('button', {
+        class: 'bub-item' + (svcKey === it.key ? ' sel' : ''),
         onclick: () => pickService(it),
-      }, it.label, it.ready ? null : h('span', { class: 'soon-tag' }, 'قريبًا')));
+      }, it.label));
       bubBody.replaceChildren(
         h('p', { class: 'bub-text' }, svcKey ? serviceAnswer() : serviceGreeting()),
         h('div', { class: 'bub-menu' }, ...items));
@@ -1284,7 +1290,7 @@ export function createUI(backend, hooks) {
       h('label', {}, 'لو المعلومة صورة أو تسجيل، ارفقها هنا (اختياري)'),
       h('div', { class: 'rulerow' }, imgBtn, recBtn, picker),
       chips.length ? h('div', { class: 'chips' }, ...chips) : null,
-      note('الصور بتتضغط على الموبايل قبل الرفع. الصور والتسجيل بيشوفهم صاحب الطلب والمجيب ورئيس المجلس بس.'),
+      note('الصور والتسجيل بيشوفهم صاحب الطلب والمجيب ورئيس المجلس بس.'),
       h('button', { class: 'btn', onclick: async () => {
         const ok = await run(async () => {
           const created = await backend.act('postRequest', { text: text.value, price: Number(draft.price) });
@@ -1299,7 +1305,7 @@ export function createUI(backend, hooks) {
   }
   function walletTab(v) {
     const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم' };
-    return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('نقاط تجريبية مجانية، بلا قيمة نقدية في هذه المرحلة.'),
+    return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('النقاط بلا قيمة نقدية.'),
       ...(v.ledger.length ? v.ledger.map(e => h('div', { class: 'row' }, h('span', {}, names[e.reason] || e.reason), h('b', { class: e.to === backend.userId ? 'plus' : 'minus' }, (e.to === backend.userId ? '+' : '−') + e.amount), h('span', { class: 'meta' }, fmt(e.at)))) : [])];
   }
   // نفس قاعدة الخادم: 8 أحرف على الأقل + حرف + رقم
@@ -1331,7 +1337,7 @@ export function createUI(backend, hooks) {
     const out = [];
     const chair = !!(backend.isChair && backend.isChair());
     if (missionMine === 'loading') {
-      out.push(note('بنجيب مهمتك...'));
+      out.push(note('لحظة…'));
       // فشل التحميل مش معناه «مفيش مهمة»: لازم يبان فرق بين الاتنين
       backend.missionMy().then(m => { missionMine = m || null; render(); }).catch(() => { missionMine = 'error'; render(); });
       return out;
@@ -1366,7 +1372,7 @@ export function createUI(backend, hooks) {
       return out;
     }
     if (!Array.isArray(backend.members)) {
-      out.push(note('بنجيب الأعضاء...'));
+      out.push(note('لحظة…'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
       return out;
     }
@@ -1379,7 +1385,7 @@ export function createUI(backend, hooks) {
         if (ok) { missionForm.text = ''; render(); }
       } }, 'سلّم')));
     if (missionAll == null) {
-      out.push(note('بنجيب المهام...'));
+      out.push(note('لحظة…'));
       backend.missionList().then(l => { missionAll = l || []; render(); }).catch(() => { missionAll = []; });
       return out;
     }
@@ -1404,7 +1410,7 @@ export function createUI(backend, hooks) {
     const out = [];
     const chair = !!(backend.isChair && backend.isChair());
     if (betsData == null) {
-      out.push(note('بنجيب الرهانات...'));
+      out.push(note('لحظة…'));
       backend.betsList().then(b => { betsData = b || []; render(); }).catch(() => { betsData = []; });
       return out;
     }
@@ -1474,12 +1480,12 @@ export function createUI(backend, hooks) {
     const chair = !!(backend.isChair && backend.isChair());
     const me = backend.me() || {};
     if (idStatus == null) {
-      out.push(note('بنجيب حالة الهوية...'));
+      out.push(note('لحظة…'));
       backend.identityStatus().then(s => { idStatus = s || { onFile: false }; render(); }).catch(() => { idStatus = { onFile: false }; });
     } else {
       out.push(note(idStatus.onFile
-        ? 'هويتك محفوظة في جدول مقفول. ما حدش بيقراه غير رئيس المجلس، وكل قراءة بتتسجل عنده.'
-        : 'هويتك لسه مش محفوظة. اكتبها مرة واحدة — بتتحفظ في جدول مقفول ما حدش بيشوفه غير رئيس المجلس.'));
+        ? 'بياناتك ما حدش بيشوفها غير رئيس المجلس، وكل مرة يفتحها بتتسجل.'
+        : 'بياناتك لسه مش محفوظة. اكتبها مرة واحدة، وما حدش بيشوفها غير رئيس المجلس.'));
     }
     if (!chair) {
       const nm = h('input', { placeholder: 'الاسم الحقيقي', value: idForm.name });
@@ -1497,7 +1503,7 @@ export function createUI(backend, hooks) {
       return out;
     }
     if (!Array.isArray(backend.members)) {
-      out.push(note('بنجيب قائمة الأعضاء...'));
+      out.push(note('لحظة…'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
       return out;
     }
@@ -1526,11 +1532,14 @@ export function createUI(backend, hooks) {
     return out;
   }
 
+  // سطر النسخة: للرئيس بس، في آخر «الإدارة»
+  const versionLine = () => h('p', { class: 'hint ver' }, 'نسخة الموقع: ', h('span', { dir: 'ltr', style: 'display:inline-block' }, appVersion()));
+
   function adminTab(v) {
     const out = [];
     // مهمة اليوم: كمال يكتب النهارده أو أي يوم جاي من هنا
     if (dailyUp == null) {
-      out.push(note('بنجيب مهام الأيام...'));
+      out.push(note('لحظة…'));
       backend.dailyUpcoming().then(r => { dailyUp = r || { tasks: [] }; render(); }).catch(() => { dailyUp = { tasks: [] }; });
     } else {
       const today = dailyUp.today || '';
@@ -1560,7 +1569,7 @@ export function createUI(backend, hooks) {
       note('أي كلمة مرور بتغيّرها هنا محتاجة كلمة مرورك إنت، وبتتسجل في سجل التدقيق.'));
     // ملاحظة: membersList دالة RPC (مش مصفوفة)، فالقائمة المحمّلة بتتخزن في members
     if (!Array.isArray(backend.members)) {
-      out.push(note('بنجيب قائمة الأعضاء...'));
+      out.push(note('لحظة…'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
     } else if (!backend.members.length) {
       out.push(note('لا يوجد أعضاء غيرك.'));
@@ -1612,6 +1621,7 @@ export function createUI(backend, hooks) {
           h('button', { class: 'btn small', onclick: () => act('ruleDispute', { id: r.id, outcome: 'requester' }, 'حُكم لصاحب الطلب') }, 'الحكم لصاحب الطلب')),
         h('div', { class: 'abox' }, share, h('button', { class: 'btn small ghost', onclick: () => act('ruleDispute', { id: r.id, outcome: 'split', solverShare: Number(share.value) }, 'حُكم بالتقسيم') }, 'تقسيم'))));
     }
+    out.push(versionLine());
     return out;
   }
 
