@@ -1332,44 +1332,6 @@ export function createUI(backend, hooks) {
 
   // ===== المهمة السرية: كمال بيسلّمها، العضو بيقول خلّصها، وكمال بيراجع =====
   let missionMine = 'loading', missionAll = null, missionForm = { text: '', points: 20 };
-  let authored = null, missionPendingData = null, proposeText = '';   // مهام العضو اللي بعتها + المستنية موافقة الرئيس
-  // قسم العضو اللي عنده ٥٠ نقطة: يبعت مهمة سرية لعضو تاني (ببلاش، وبتوصل بعد موافقة رئيس المجلس)
-  function missionSendSection() {
-    const out = [];
-    const meId = (backend.me() || {}).id;
-    if (backend.points() >= 50) {
-      if (!privMembers) ensureMembers().then(() => render());
-      const targets = (privMembers || []).filter(m => m.id !== meId);
-      if (!targets.length) out.push(note('مفيش عضو تاني تبعتله دلوقتي.'));
-      else {
-        const sel = h('select', {}, ...targets.map(m => h('option', { value: m.id }, m.alias)));
-        const txt = h('input', { placeholder: 'المهمة (فعل جوّه المقهى)', maxlength: 300, value: proposeText, oninput: e => proposeText = e.target.value });
-        out.push(h('div', { class: 'form' }, h('label', {}, 'ابعت مهمة سرية لعضو'), sel, txt,
-          h('button', { class: 'btn', onclick: async () => {
-            const ok = await run(async () => { await backend.missionPropose(sel.value, txt.value); authored = await backend.missionAuthored(); }, 'المهمة راحت لرئيس المجلس يستناها');
-            if (ok) { proposeText = ''; render(); }
-          } }, 'ابعتها لرئيس المجلس')),
-          note('بتوصل للعضو بعد ما رئيس المجلس يوافق. مفيش نقاط بتتخصم منك.'));
-      }
-    } else {
-      out.push(note('تبعت مهمة سرية لعضو تاني لما يبقى عندك 50 نقطة.'));
-    }
-    if (authored == null) {
-      backend.missionAuthored().then(a => { authored = a || []; render(); }).catch(() => { authored = []; });
-    } else if (authored.length) {
-      out.push(h('h3', {}, 'مهام انت بعتها'));
-      const st = { pending: 'مستنية موافقة رئيس المجلس', assigned: 'وصلت للعضو', done: 'العضو قال خلّصها', approved: 'اتقبلت والنقاط نزلت', rejected: 'رئيس المجلس رفض تنفيذها', denied: 'رئيس المجلس ما وافقش عليها' };
-      for (const a of authored) {
-        out.push(h('div', { class: 'card' },
-          h('div', { class: 'cardhead' }, h('b', {}, a.to), h('span', { class: 'st' }, st[a.status] || a.status)),
-          h('div', {}, a.text),
-          h('div', { class: 'meta' }, `${a.points} نقطة • أسبوع ${a.week}`),
-          a.note ? note('ملاحظة رئيس المجلس: ' + a.note) : null));
-      }
-    }
-    return out;
-  }
-
   function missionTab() {
     const out = [];
     const chair = !!(backend.isChair && backend.isChair());
@@ -1394,7 +1356,6 @@ export function createUI(backend, hooks) {
           h('div', {}, 'كمال لسه ما سلّمكش مهمة. هو اللي بيسلّمها بنفسه، وبتتغيّر كل أسبوع.'),
           h('div', { class: 'meta' }, 'مهمة واحدة في الأسبوع • محدش بيشوف مهمتك غيرك'),
           h('div', { class: 'meta' }, 'لو عدّى أسبوع من غير مهمة، كلّم كمال عند الاستقبال.')));
-        out.push(...missionSendSection());
         return out;
       }
       const m = missionMine;
@@ -1407,7 +1368,6 @@ export function createUI(backend, hooks) {
         (m.status === 'assigned' || m.status === 'rejected')
           ? h('button', { class: 'btn', onclick: async () => { await run(async () => { await backend.missionDone(); missionMine = await backend.missionMy(); }, 'كمال هيشوفها ويراجعها'); render(); } }, 'خلصتها')
           : null));
-      out.push(...missionSendSection());
       return out;
     }
     if (!Array.isArray(backend.members)) {
@@ -1576,22 +1536,6 @@ export function createUI(backend, hooks) {
 
   function adminTab(v) {
     const out = [];
-    // مهام الأعضاء المستنية موافقته — أول حاجة في «الإدارة»
-    if (missionPendingData == null) {
-      out.push(note('لحظة…'));
-      backend.missionPending().then(r => { missionPendingData = r || []; render(); }).catch(() => { missionPendingData = []; });
-    } else if (missionPendingData.length) {
-      out.push(h('h3', {}, 'مهام سرية مستنية موافقتك'));
-      for (const m of missionPendingData) {
-        out.push(h('div', { class: 'card' },
-          h('div', { class: 'cardhead' }, h('b', {}, m.author + ' ← ' + m.target), h('span', { class: 'st' }, 'مستنية موافقتك')),
-          h('div', {}, m.text),
-          h('div', { class: 'meta' }, `${m.points} نقطة • أسبوع ${m.week}`),
-          h('div', { class: 'rulerow' },
-            h('button', { class: 'btn small', onclick: async () => { await run(async () => { await backend.missionDecide(m.id, true); missionPendingData = await backend.missionPending(); missionAll = await backend.missionList(); }, 'اتقبلت ووصلت للعضو'); render(); } }, 'اقبل'),
-            h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.missionDecide(m.id, false); missionPendingData = await backend.missionPending(); }, 'اترفضت وصاحبها هيعرف'); render(); } }, 'ارفض'))));
-      }
-    }
     // مهمة اليوم: كمال يكتب النهارده أو أي يوم جاي من هنا
     if (dailyUp == null) {
       out.push(note('لحظة…'));

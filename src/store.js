@@ -617,11 +617,6 @@ export class SupabaseBackend {
   async missionAssign(profileId, text, points) { return await this.client.rpc('cafe_mission_assign', { p_profile_id: profileId, p_text: text, p_points: Number(points) }); }
   async missionReview(id, approve, note) { const r = await this.client.rpc('cafe_mission_review', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
   async missionList() { return await this.client.rpc('cafe_mission_list'); }
-  // مهمة سرية يقترحها عضو لعضو تاني — بتوصل بعد موافقة رئيس المجلس
-  async missionPropose(targetId, text) { return await this.client.rpc('cafe_mission_propose', { p_target_id: targetId, p_text: String(text || '') }); }
-  async missionAuthored() { return await this.client.rpc('cafe_mission_authored'); }
-  async missionPending() { return await this.client.rpc('cafe_mission_pending'); }
-  async missionDecide(id, approve, note) { const r = await this.client.rpc('cafe_mission_decide', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
   // مهمة اليوم
   async dailyToday() { return await this.client.rpc('cafe_daily_today'); }
   async dailyClaim() { const r = await this.client.rpc('cafe_daily_claim'); await this.refresh(); return r; }
