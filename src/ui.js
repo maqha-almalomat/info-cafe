@@ -1837,8 +1837,8 @@ export function createUI(backend, hooks) {
       // النادل يستقبل العضو أول ما جلسته تجهز (الجلسة بتترجع بعد لحظة من تحميل الصفحة)
       const t = setInterval(() => { if (introShown || !backend.me()) return; clearInterval(t); api.maybeIntro(); }, 500);
     },
-    open(t) { if (wMode === 'tour' || wMode === 'guideInvite') endGuide(); el.sheet.hidden = false; if (wBubble) wBubble.classList.add('behind'); hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
-    close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; if (wBubble) wBubble.classList.remove('behind'); hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
+    open(t) { if (wMode === 'tour' || wMode === 'guideInvite') endGuide(); el.sheet.hidden = false; document.body.classList.add('sheet-open'); if (wBubble) wBubble.classList.add('behind'); hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
+    close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; document.body.classList.remove('sheet-open'); if (wBubble) wBubble.classList.remove('behind'); hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   // خطّاف للاختبار الآلي بس (e2e=1 في العنوان) — ما بيشتغلش في الاستخدام العادي
   if (typeof window !== 'undefined' && /(?:^|[?&])e2e=1(?:&|$)/.test(location.search)) window.__cafeUI = api;

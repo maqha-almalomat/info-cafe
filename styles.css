@@ -158,6 +158,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .waiter-bub.show { opacity: 1; pointer-events: auto; }
 #use.bub-hidden, #tip.bub-hidden { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .waiter-bub.behind { opacity: 0; pointer-events: none; visibility: hidden; }
+/* اللوحة مفتوحة: مفيش حاجة عايمة تعدّي على الكروت اللي فيها أزرار */
+body.sheet-open .waiter-fab,
+body.sheet-open .waiter-bub,
+body.sheet-open #tip,
+body.sheet-open #use { display: none !important; }
 /* الفقاعة المثبتة: بتقف تحت الشاشة بعد ما الكاميرا تسيب البار (وقت المراسم) */
 .waiter-bub.pinned, .waiter-bub.float {
   left: 50%; top: auto; right: auto;
