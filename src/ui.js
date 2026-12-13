@@ -1397,7 +1397,12 @@ export function createUI(backend, hooks) {
         h('div', { class: 'meta' }, `${m.price} نقطة`),
         m.status === 'offered'
           ? h('div', { class: 'rulerow' },
-              h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretRespond(m.id, true); loadSecret(); }, 'قبلت — الدردشة اتفتحت') }, 'اقبل'),
+              h('button', { class: 'btn small', onclick: async () => {
+                const r = await run(async () => await backend.secretRespond(m.id, true), '');
+                loadSecret();
+                if (r && r.ok === false) toast(r.message || 'ما قدرناش نقبل.', true);
+                else if (r) toast('قبلت — الدردشة اتفتحت');
+              } }, 'اقبل'),
               h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.secretRespond(m.id, false); loadSecret(); }, 'اعتذرت') }, 'اعتذر'))
           : null,
         (m.status === 'accepted' && m.chatId)
@@ -1410,7 +1415,7 @@ export function createUI(backend, hooks) {
     if (bal < SECRET_MIN) {
       out.push(note(`المهمة السرية محتاجة ${SECRET_MIN} نقطة على الأقل. عندك ${bal} نقطة.`));
     } else {
-      out.push(h('p', { class: 'hint' }, 'اختار العضو من «الإنجاز» — اللي باين إنه نشيط وسريع. العرض ما بيوصلش له غير لما رئيس المجلس يوافق.'));
+      out.push(h('p', { class: 'hint' }, 'اختار العضو من «الإنجاز» — اللي باين إنه نشيط وسريع. العرض ما بيوصلش له غير لما رئيس المجلس يوافق، ورصيدك ما بيتحجزش غير لما هو يقبل.'));
       out.push(secretPicker('secretTarget', secretForm.targetId, id => { secretForm.targetId = id; }));
       const txt = h('input', { placeholder: 'المهمة المطلوبة', maxlength: 300, value: secretForm.text, oninput: e => { secretForm.text = e.target.value; } });
       const price = h('input', { placeholder: 'السعر بالنقاط', inputmode: 'numeric', value: secretForm.price, oninput: e => { secretForm.price = e.target.value; } });
@@ -1431,8 +1436,11 @@ export function createUI(backend, hooks) {
       out.push(h('div', { class: 'card' },
         h('div', { class: 'cardhead' }, h('b', {}, 'لـ ' + m.target), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
         h('div', {}, m.text),
-        h('div', { class: 'meta' }, `${m.price} نقطة` + (m.status === 'offered' || m.status === 'accepted' ? ' • محجوزة من رصيدك' : '')),
+        h('div', { class: 'meta' }, `${m.price} نقطة` + (m.status === 'accepted' ? ' • محجوزة من رصيدك' : '')),
         m.chairNote ? note('ملاحظة رئيس المجلس: ' + m.chairNote) : null,
+        (m.status === 'offered' && m.shortfallAt)
+          ? note('العضو حاول يقبل، ورصيدك ما كانش كافي للسعر. العرض لسه واقف: لازم رصيدك يغطي السعر، أو اسحب العرض وابعته بسعر أقل.')
+          : null,
         m.status === 'accepted'
           ? h('div', { class: 'form' },
               note('لو اتفقتوا على سعر تاني، ثبّته هنا والحجز بيتحرّك للسعر ده في نفس اللحظة.'),
@@ -1441,7 +1449,7 @@ export function createUI(backend, hooks) {
                 run(async () => { await backend.secretAgreePrice(m.id, m._agreed ?? m.price); loadSecret(); }, 'الحجز اتحرّك للسعر المتفق عليه');
               } }, 'اتفقنا على السعر ده'))
           : null,
-        m.status === 'awaiting_chair'
+        (m.status === 'awaiting_chair' || m.status === 'offered')
           ? h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.secretWithdraw(m.id); loadSecret(); }, 'سحبت العرض') }, 'اسحب العرض')
           : null,
         (m.status === 'accepted' && m.chatId)

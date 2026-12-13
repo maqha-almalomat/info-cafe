@@ -12,12 +12,15 @@
 --    الخاص، والسعر كمان.
 -- 6) لو اعتذر، صاحب المهمة يقدر يبعت تاني بسعر أعلى، أو لعضو تاني.
 --
--- النقاط (قرار أحمد ٢٠٢٦-١٢-١٣):
---   • الحجز بيحصل وقت موافقة رئيس المجلس — مش وقت كتابة العرض، ومش وقت القبول.
---   • لو الاتنين اتفقوا على سعر مختلف، الحجز بيتحرّك للسعر المتفق عليه في نفس اللحظة.
---     لو أعلى، صاحب المهمة لازم يكون معاه الفرق ساعتها، وإلا ما يقدرش يوافق على السعر.
---     مفيش حد يقدر يفضل ماسك مهمة بسعر هو مش قادر يغطيه.
+-- النقاط (قرار أحمد ٢٠٢٦-١٢-١٣، مصحّح):
+--   • الحجز بيحصل وقت ما العضو اللي اتبعتله يقبل — مش وقت الكتابة، ومش وقت موافقة
+--     رئيس المجلس. بين الموافقة والقبول مفيش حاجة محجوزة.
+--   • لو رصيد صاحب المهمة ما كفاش ساعتها، القبول ما بيمشيش، وده بيتسجل في العرض
+--     (shortfall_at) عشان صاحب المهمة يشوفها بصراحة.
+--   • لو الاتنين اتفقوا على سعر مختلف، الحجز بيتحرّك للسعر المتفق عليه في نفس اللحظة،
+--     وصاحب المهمة لازم يكون معاه الفرق ساعتها.
 --   • لو العضو اعتذر، المحجوز بيرجع لصاحب المهمة كامل.
+--   • الطلبات العادية زي ما هي: الحجز وقت النشر.
 --   • لسه مفتوح: إمتى النقاط بتتصرّف للعضو اللي نفّذ (مفيش تصريف تلقائي في الملف ده).
 --
 -- يُنفَّذ مرة واحدة في SQL Editor. آمن للتكرار.
@@ -42,6 +45,7 @@ create table if not exists public.secret_missions (
   created_at timestamptz not null default now(),
   approved_at timestamptz,
   responded_at timestamptz,
+  shortfall_at timestamptz,
   constraint secret_text_len check (char_length(text) between 5 and 300),
   constraint secret_not_self check (author_id <> target_id)
 );
@@ -49,6 +53,7 @@ create index if not exists secret_target_idx on public.secret_missions (target_i
 create index if not exists secret_author_idx on public.secret_missions (author_id, created_at desc);
 create index if not exists secret_chair_idx on public.secret_missions (status, created_at);
 
+alter table public.secret_missions add column if not exists shortfall_at timestamptz;
 alter table public.secret_missions enable row level security;
 revoke all on public.secret_missions from public, anon, authenticated;
 
@@ -131,6 +136,7 @@ begin
            'chatId', m.chat_id, 'at', public.cafe_ms(m.created_at),
            'respondedAt', public.cafe_ms(m.responded_at),
            'chairNote', m.chair_note,
+           'shortfallAt', public.cafe_ms(m.shortfall_at),
            'canReoffer', m.status in ('refused','chair_rejected','withdrawn'))
          order by m.created_at desc), '[]'::jsonb)
     into v_out
@@ -180,12 +186,7 @@ begin
   if v_row.status <> 'awaiting_chair' then perform public.cafe_fail('BAD_STATE', 'العرض ده اتقرر خلاص.'); end if;
 
   if p_approve then
-    -- الحجز بيحصل هنا: من لحظة موافقة رئيس المجلس
-    if public.cafe_balance(v_row.author_id::text) < v_row.price then
-      perform public.cafe_fail('NO_POINTS', 'رصيد صاحب المهمة ما بقاش يكفي السعر، فما اتحجزش.');
-    end if;
-    perform public.cafe_transfer(v_row.author_id::text, 'escrow:secret:' || v_row.id::text,
-                                 v_row.price, 'hold', null, now());
+    -- مفيش حجز هنا: الحجز بيحصل وقت قبول العضو
     update public.secret_missions
        set status = 'offered', approved_at = now(), chair_note = nullif(btrim(coalesce(p_note,'')), '')
      where id = p_id;
@@ -231,13 +232,22 @@ begin
     return jsonb_build_object('ok', true, 'accepted', false);
   end if;
 
+  -- الحجز بيحصل هنا: لحظة قبول العضو
+  if public.cafe_balance(v_row.author_id::text) < v_row.price then
+    update public.secret_missions set shortfall_at = now() where id = p_id;
+    return jsonb_build_object('ok', false, 'code', 'NO_POINTS',
+      'message', 'رصيد صاحب المهمة ما يكفيش السعر دلوقتي، فما قدرناش نقبل. العرض لسه واقف — كلّمه وهو يظبط رصيده أو يبعت تاني بسعر أقل.');
+  end if;
+  perform public.cafe_transfer(v_row.author_id::text, 'escrow:secret:' || v_row.id::text,
+                               v_row.price, 'hold', null, now());
+
   v_title := 'مهمة سرية: ' || left(v_row.text, 45);
   insert into public.private_chats (title, created_by) values (v_title, v_row.author_id) returning id into v_chat;
   insert into public.private_chat_members (chat_id, profile_id, status, invited_by)
     values (v_chat, v_row.author_id, 'joined', v_row.author_id),
            (v_chat, v_row.target_id, 'joined', v_row.author_id);
   update public.secret_missions
-     set status = 'accepted', responded_at = now(), chat_id = v_chat
+     set status = 'accepted', responded_at = now(), chat_id = v_chat, shortfall_at = null
    where id = p_id;
   return jsonb_build_object('ok', true, 'accepted', true, 'chatId', v_chat);
 end $$;
@@ -310,12 +320,9 @@ begin
   if p_price is null or p_price < 1 or p_price > 1000 then
     perform public.cafe_fail('BAD_PRICE', 'اكتب سعر صحيح بالنقاط.');
   end if;
-  -- نفس العضو = لازم سعر أعلى. عضو تاني = السعر الجديد مش أقل من القديم.
-  if p_target = v_old.target_id and p_price <= v_old.price then
-    perform public.cafe_fail('PRICE_NOT_HIGHER', 'لو هتبعت لنفس العضو تاني، لازم السعر يزيد.');
-  end if;
-  if p_target <> v_old.target_id and p_price < v_old.price then
-    perform public.cafe_fail('BAD_PRICE', 'السعر الجديد ما ينفعش يقل عن القديم.');
+  -- بعد الاعتذار لنفس العضو: لازم سعر أعلى. غير كده السعر حر.
+  if v_old.status = 'refused' and p_target = v_old.target_id and p_price <= v_old.price then
+    perform public.cafe_fail('PRICE_NOT_HIGHER', 'لو هتبعت لنفس العضو تاني بعد ما اعتذر، لازم السعر يزيد.');
   end if;
   if public.cafe_balance(v_uid::text) < p_price then
     perform public.cafe_fail('NO_POINTS', 'رصيدك ما يكفيش السعر اللي كتبته.');
@@ -340,7 +347,9 @@ begin
   select * into v_row from public.secret_missions where id = p_id for update;
   if v_row.id is null then perform public.cafe_fail('NOT_FOUND', 'العرض مش موجود.'); end if;
   if v_row.author_id <> v_uid then perform public.cafe_fail('FORBIDDEN', 'العرض ده مش بتاعك.'); end if;
-  if v_row.status <> 'awaiting_chair' then perform public.cafe_fail('BAD_STATE', 'العرض مش في انتظار الموافقة.'); end if;
+  if v_row.status not in ('awaiting_chair','offered') then
+    perform public.cafe_fail('BAD_STATE', 'العرض مش في انتظار قرار — ما ينفعش يتسحب دلوقتي.');
+  end if;
   update public.secret_missions set status = 'withdrawn', responded_at = now() where id = p_id;
   return jsonb_build_object('ok', true);
 end $$;
