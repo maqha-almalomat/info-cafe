@@ -1248,7 +1248,8 @@ export function createUI(backend, hooks) {
     const topPad = (topEl ? topEl.offsetHeight : 48) + 18;   // ما نغطيش الشريط العلوي
     const y = Math.max(bh + topPad, Math.min(H - 40, anchor.y));
     wBubble.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
-    wBubble.classList.toggle('behind', !anchor.visible);
+    // اللوحة مفتوحة = الفقاعة ورا اللوحة: ما تغطّيش نص الشاشة
+    wBubble.classList.toggle('behind', !anchor.visible || !el.sheet.hidden);
   }
 
   function orderTab() {
@@ -1763,8 +1764,8 @@ export function createUI(backend, hooks) {
       // النادل يستقبل العضو أول ما جلسته تجهز (الجلسة بتترجع بعد لحظة من تحميل الصفحة)
       const t = setInterval(() => { if (introShown || !backend.me()) return; clearInterval(t); api.maybeIntro(); }, 500);
     },
-    open(t) { if (wMode === 'tour' || wMode === 'guideInvite') endGuide(); el.sheet.hidden = false; hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
-    close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
+    open(t) { if (wMode === 'tour' || wMode === 'guideInvite') endGuide(); el.sheet.hidden = false; if (wBubble) wBubble.classList.add('behind'); hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
+    close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; if (wBubble) wBubble.classList.remove('behind'); hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
   // خطّاف للاختبار الآلي بس (e2e=1 في العنوان) — ما بيشتغلش في الاستخدام العادي
   if (typeof window !== 'undefined' && /(?:^|[?&])e2e=1(?:&|$)/.test(location.search)) window.__cafeUI = api;

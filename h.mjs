@@ -51,7 +51,15 @@ async function signin(page, acct) {
   await signedIn(page);
 }
 
-const openTab = async (page, id) => { await page.evaluate(id => window.__cafeUI.open(id), id); await sleep(2500); };
+const openTab = async (page, id) => { await page.evaluate(id => window.__cafeUI.open(id), id); await sleep(2500); await dismiss(page); };
+async function dismiss(page) {
+  for (let i = 0; i < 3; i++) {
+    const clicked = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'ليس الآن'); if (b) { b.click(); return true; } return false; });
+    if (!clicked) break;
+    await sleep(700);
+  }
+  await sleep(400);
+}
 const shot = async (page, name) => { await page.screenshot({ path: '/downloads/' + name + '.png' }); console.log('shot', name); };
 const bodyText = page => page.evaluate(() => document.getElementById('sheetBody').innerText);
 
@@ -70,6 +78,30 @@ try {
       console.log(key, JSON.stringify(info));
       await page.close();
     }
+  }
+
+  if (phase === 'shots') {
+    const page = await newPage(browser);
+    await signin(page, A.author);
+    await openTab(page, 'mission');
+    await sleep(1500); await dismiss(page);
+    await page.evaluate(() => { const h = [...document.querySelectorAll('#sheetBody h3')].find(x => x.textContent.includes('ابعت مهمة سرية')); if (h) h.scrollIntoView(); });
+    await sleep(600);
+    await shot(page, 'sm-01b-form');
+    await page.evaluate(() => {
+      const l = [...document.querySelectorAll('#sheetBody label.pick')].find(x => x.textContent.includes('هدف التجربة'));
+      l.querySelector('input').click();
+    });
+    await sleep(300);
+    const ins = await page.$$('#sheetBody .form input');
+    await ins[0].type('رتّب لي ٥ مصادر عن محامين بني مزار');
+    await ins[1].type('40');
+    await sleep(300);
+    await shot(page, 'sm-02b-filled');
+    await page.evaluate(() => { const h = [...document.querySelectorAll('#sheetBody h3')].find(x => x.textContent.includes('عروض بعتها')); if (h) h.scrollIntoView(); });
+    await sleep(700);
+    await shot(page, 'sm-03b-sent');
+    await page.close();
   }
 
   if (phase === 'offer') {
