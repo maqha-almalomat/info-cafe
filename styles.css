@@ -238,5 +238,5 @@ body.sheet-open #use { display: none !important; }
 .cardrow.open { border-color: rgba(255,207,138,.45); }
 
 /* مهمة اليوم على شاشة المقهى: شريحة صغيرة تحت الشريط العلوي، بتختفي لما تخلص */
-.dailychip{position:absolute;top:calc(52px + env(safe-area-inset-top));inset-inline-start:8px;max-width:min(78vw,420px);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5;pointer-events:auto;text-align:start}
+.dailychip{position:absolute;top:calc(52px + env(safe-area-inset-top));inset-inline-start:8px;max-width:min(78vw,420px);white-space:normal;display:block;line-height:1.45;pointer-events:auto;text-align:start;border-radius:18px}
 .dailychip.done{color:var(--gold);opacity:.9}
