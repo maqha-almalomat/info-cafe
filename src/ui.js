@@ -1431,8 +1431,16 @@ export function createUI(backend, hooks) {
       out.push(h('div', { class: 'card' },
         h('div', { class: 'cardhead' }, h('b', {}, 'لـ ' + m.target), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
         h('div', {}, m.text),
-        h('div', { class: 'meta' }, `${m.price} نقطة`),
+        h('div', { class: 'meta' }, `${m.price} نقطة` + (m.status === 'offered' || m.status === 'accepted' ? ' • محجوزة من رصيدك' : '')),
         m.chairNote ? note('ملاحظة رئيس المجلس: ' + m.chairNote) : null,
+        m.status === 'accepted'
+          ? h('div', { class: 'form' },
+              note('لو اتفقتوا على سعر تاني، ثبّته هنا والحجز بيتحرّك للسعر ده في نفس اللحظة.'),
+              h('input', { placeholder: 'السعر المتفق عليه', inputmode: 'numeric', value: String(m.price), oninput: e => { m._agreed = e.target.value; } }),
+              h('button', { class: 'btn small', onclick: () => {
+                run(async () => { await backend.secretAgreePrice(m.id, m._agreed ?? m.price); loadSecret(); }, 'الحجز اتحرّك للسعر المتفق عليه');
+              } }, 'اتفقنا على السعر ده'))
+          : null,
         m.status === 'awaiting_chair'
           ? h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.secretWithdraw(m.id); loadSecret(); }, 'سحبت العرض') }, 'اسحب العرض')
           : null,
@@ -1626,7 +1634,7 @@ export function createUI(backend, hooks) {
         out.push(h('div', { class: 'card' },
           h('div', { class: 'cardhead' }, h('b', {}, m.author + ' → ' + m.target), h('span', { class: 'st' }, m.price + ' نقطة')),
           h('div', {}, m.text),
-          h('div', { class: 'meta' }, m.attempt > 1 ? ('محاولة رقم ' + m.attempt) : 'أول عرض'),
+          h('div', { class: 'meta' }, (m.attempt > 1 ? ('محاولة رقم ' + m.attempt) : 'أول عرض') + (m.authorBalance != null ? (' • رصيد صاحب المهمة ' + m.authorBalance + ' نقطة') : '')),
           h('div', { class: 'rulerow' },
             h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretChairDecide(m.id, true); secretChair = 'init'; render(); }, 'وافقت — العرض راح للعضو') }, 'موافق'),
             h('button', { class: 'btn small ghost', onclick: () => {

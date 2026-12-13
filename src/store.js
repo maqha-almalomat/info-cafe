@@ -618,6 +618,7 @@ export class SupabaseBackend {
   async secretRespond(id, accept) { const r = await this.client.rpc('cafe_secret_respond', { p_id: id, p_accept: !!accept }); await this.refresh(); return r; }
   async secretReoffer(id, targetId, price) { const r = await this.client.rpc('cafe_secret_reoffer', { p_id: id, p_target: targetId, p_price: Number(price) }); await this.refresh(); return r; }
   async secretWithdraw(id) { return await this.client.rpc('cafe_secret_withdraw', { p_id: id }); }
+  async secretAgreePrice(id, price) { const r = await this.client.rpc('cafe_secret_agree_price', { p_id: id, p_price: Number(price) }); await this.refresh(); return r; }
   async secretChairList() { return await this.client.rpc('cafe_secret_chair_list'); }
   async secretChairDecide(id, approve, note) { const r = await this.client.rpc('cafe_secret_chair_decide', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
   // مهمة اليوم

@@ -12,11 +12,13 @@
 --    الخاص، والسعر كمان.
 -- 6) لو اعتذر، صاحب المهمة يقدر يبعت تاني بسعر أعلى، أو لعضو تاني.
 --
--- اللي لسه أحمد ما حدّدهوش (مش هنخترع إجابة):
---   • إمتى النقاط بتتحجز: وقت العرض، وقت القبول، ولا وقت الاتفاق على سعر؟
---   • لو الاتنين اتفقوا على سعر مختلف، السعر المحجوز يتعمل فيه إيه؟
---   • إمتى العضو اللي نفّذ بياخد النقاط؟
--- عشان كده الملف ده بيسجّل السعر بس، وما بيحرّكش أي نقاط في الدفتر.
+-- النقاط (قرار أحمد ٢٠٢٦-١٢-١٣):
+--   • الحجز بيحصل وقت موافقة رئيس المجلس — مش وقت كتابة العرض، ومش وقت القبول.
+--   • لو الاتنين اتفقوا على سعر مختلف، الحجز بيتحرّك للسعر المتفق عليه في نفس اللحظة.
+--     لو أعلى، صاحب المهمة لازم يكون معاه الفرق ساعتها، وإلا ما يقدرش يوافق على السعر.
+--     مفيش حد يقدر يفضل ماسك مهمة بسعر هو مش قادر يغطيه.
+--   • لو العضو اعتذر، المحجوز بيرجع لصاحب المهمة كامل.
+--   • لسه مفتوح: إمتى النقاط بتتصرّف للعضو اللي نفّذ (مفيش تصريف تلقائي في الملف ده).
 --
 -- يُنفَّذ مرة واحدة في SQL Editor. آمن للتكرار.
 -- ============================================================
@@ -152,6 +154,7 @@ begin
            'id', m.id, 'text', m.text, 'price', m.price, 'status', m.status,
            'author', public.cafe_pseudonym(m.author_id),
            'target', public.cafe_pseudonym(m.target_id),
+           'authorBalance', public.cafe_balance(m.author_id::text),
            'attempt', m.attempt, 'at', public.cafe_ms(m.created_at),
            'respondedAt', public.cafe_ms(m.responded_at))
          order by m.created_at desc), '[]'::jsonb)
@@ -177,6 +180,12 @@ begin
   if v_row.status <> 'awaiting_chair' then perform public.cafe_fail('BAD_STATE', 'العرض ده اتقرر خلاص.'); end if;
 
   if p_approve then
+    -- الحجز بيحصل هنا: من لحظة موافقة رئيس المجلس
+    if public.cafe_balance(v_row.author_id::text) < v_row.price then
+      perform public.cafe_fail('NO_POINTS', 'رصيد صاحب المهمة ما بقاش يكفي السعر، فما اتحجزش.');
+    end if;
+    perform public.cafe_transfer(v_row.author_id::text, 'escrow:secret:' || v_row.id::text,
+                                 v_row.price, 'hold', null, now());
     update public.secret_missions
        set status = 'offered', approved_at = now(), chair_note = nullif(btrim(coalesce(p_note,'')), '')
      where id = p_id;
@@ -213,6 +222,11 @@ begin
   if v_row.status <> 'offered' then perform public.cafe_fail('BAD_STATE', 'العرض ده مش مستني ردك.'); end if;
 
   if not p_accept then
+    -- اعتذار: المحجوز بيرجع لصاحب المهمة كامل
+    if public.cafe_balance('escrow:secret:' || v_row.id::text) >= v_row.price then
+      perform public.cafe_transfer('escrow:secret:' || v_row.id::text, v_row.author_id::text,
+                                   v_row.price, 'refund', null, now());
+    end if;
     update public.secret_missions set status = 'refused', responded_at = now() where id = p_id;
     return jsonb_build_object('ok', true, 'accepted', false);
   end if;
@@ -229,6 +243,43 @@ begin
 end $$;
 revoke all on function public.cafe_secret_respond(uuid, boolean) from public, anon;
 grant execute on function public.cafe_secret_respond(uuid, boolean) to authenticated;
+
+-- ============================================================
+-- 6ب) الاتنين اتفقوا على سعر مختلف بعد القبول: الحجز بيتحرّك للسعر الجديد
+--     (صاحب المهمة هو اللي بيثبّت السعر المتفق عليه، لأنه هو اللي بيدفع)
+-- ============================================================
+create or replace function public.cafe_secret_agree_price(p_id uuid, p_price int)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_row public.secret_missions;
+  v_diff int;
+begin
+  if v_uid is null then perform public.cafe_fail('NO_SESSION', 'سجّل الدخول أولًا.'); end if;
+  select * into v_row from public.secret_missions where id = p_id for update;
+  if v_row.id is null then perform public.cafe_fail('NOT_FOUND', 'العرض مش موجود.'); end if;
+  if v_row.author_id <> v_uid then perform public.cafe_fail('FORBIDDEN', 'العرض ده مش بتاعك.'); end if;
+  if v_row.status <> 'accepted' then perform public.cafe_fail('BAD_STATE', 'السعر بيتظبط بعد ما العضو يقبل بس.'); end if;
+  if p_price is null or p_price < 1 or p_price > 1000 then
+    perform public.cafe_fail('BAD_PRICE', 'اكتب سعر صحيح بالنقاط.');
+  end if;
+  if p_price = v_row.price then return jsonb_build_object('ok', true, 'price', p_price, 'changed', false); end if;
+
+  if p_price > v_row.price then
+    v_diff := p_price - v_row.price;
+    if public.cafe_balance(v_uid::text) < v_diff then
+      perform public.cafe_fail('NO_POINTS', 'الفرق مش متاح في رصيدك دلوقتي، فما ينفعش توافق على السعر ده.');
+    end if;
+    perform public.cafe_transfer(v_uid::text, 'escrow:secret:' || v_row.id::text, v_diff, 'hold', null, now());
+  else
+    v_diff := v_row.price - p_price;
+    perform public.cafe_transfer('escrow:secret:' || v_row.id::text, v_uid::text, v_diff, 'refund', null, now());
+  end if;
+  update public.secret_missions set price = p_price where id = p_id;
+  return jsonb_build_object('ok', true, 'price', p_price, 'changed', true);
+end $$;
+revoke all on function public.cafe_secret_agree_price(uuid, int) from public, anon;
+grant execute on function public.cafe_secret_agree_price(uuid, int) to authenticated;
 
 -- ============================================================
 -- 7) صاحب المهمة: يعيد العرض بسعر أعلى أو لعضو تاني (بعد الاعتذار/الرفض)
