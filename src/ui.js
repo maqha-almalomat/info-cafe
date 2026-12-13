@@ -348,7 +348,7 @@ export function createUI(backend, hooks) {
   function rankTab() {
     const rows = leaderboardRows(backend.leaderboard ? backend.leaderboard() : []);
     const out = [h('p', { class: 'hint' }, 'الترتيب على: عدد الطلبات اللي حلّها، نسبة القبول (اللي قبل من اللي سلّم)، والنقاط اللي كسبها من المهام — مش على النقاط وحدها.')];
-    if (!rows.length) { out.push(note('بنحسب الترتيب…')); return out; }
+    if (!rows.length) { out.push(note('لحظة…')); return out; }
     out.push(h('div', { class: 'rank' }, ...rows.slice(0, 30).map((m, i) => h('div', { class: 'rankrow' + (m.me ? ' me' : '') },
       h('span', { class: 'rankpos' }, i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1)),
       h('div', { class: 'rankinfo' },
@@ -441,7 +441,7 @@ export function createUI(backend, hooks) {
       (c.mine || backend.isChair()) && !c.closed ? h('button', { class: 'btn small ghost', onclick: () => privateClose(c.id) }, 'اقفل الدردشة') : null);
   }
   function privateTab() {
-    if (!priv) { loadPrivate(); return [note('بنجهّز الدردشات…')]; }
+    if (!priv) { loadPrivate(); return [note('لحظة…')]; }
     if (priv.unavailable) return [note('الدردشات الخاصة مش متاحة في النسخة دي.')];
     const out = [h('p', { class: 'hint' }, line('waitress', 'managerReads'))];
     const invites = priv.chats.filter(c => !c.closed && c.members.some(m => m.me && m.status === 'invited'));
