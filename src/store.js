@@ -611,12 +611,15 @@ export class SupabaseBackend {
   async betClose(id) { return await this.client.rpc('cafe_bet_close', { p_bet_id: id }); }
   async betSettle(id, answer) { const r = await this.client.rpc('cafe_bet_settle', { p_bet_id: id, p_answer: answer }); await this.refresh(); return r; }
   async betVoid(id) { const r = await this.client.rpc('cafe_bet_void', { p_bet_id: id }); await this.refresh(); return r; }
-  // المهمة السرية (باب كمال)
-  async missionMy() { return await this.client.rpc('cafe_mission_my'); }
-  async missionDone() { return await this.client.rpc('cafe_mission_done'); }
-  async missionAssign(profileId, text, points) { return await this.client.rpc('cafe_mission_assign', { p_profile_id: profileId, p_text: text, p_points: Number(points) }); }
-  async missionReview(id, approve, note) { const r = await this.client.rpc('cafe_mission_review', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
-  async missionList() { return await this.client.rpc('cafe_mission_list'); }
+  // المهمة السرية (باب كمال): عرض من عضو لعضو بسعر، ورئيس المجلس بيوافق الأول
+  async secretMine() { return await this.client.rpc('cafe_secret_mine'); }
+  async secretAuthored() { return await this.client.rpc('cafe_secret_authored'); }
+  async secretCreate(targetId, text, price) { const r = await this.client.rpc('cafe_secret_create', { p_target: targetId, p_text: text, p_price: Number(price) }); await this.refresh(); return r; }
+  async secretRespond(id, accept) { const r = await this.client.rpc('cafe_secret_respond', { p_id: id, p_accept: !!accept }); await this.refresh(); return r; }
+  async secretReoffer(id, targetId, price) { const r = await this.client.rpc('cafe_secret_reoffer', { p_id: id, p_target: targetId, p_price: Number(price) }); await this.refresh(); return r; }
+  async secretWithdraw(id) { return await this.client.rpc('cafe_secret_withdraw', { p_id: id }); }
+  async secretChairList() { return await this.client.rpc('cafe_secret_chair_list'); }
+  async secretChairDecide(id, approve, note) { const r = await this.client.rpc('cafe_secret_chair_decide', { p_id: id, p_approve: !!approve, p_note: note || null }); await this.refresh(); return r; }
   // مهمة اليوم
   async dailyToday() { return await this.client.rpc('cafe_daily_today'); }
   async dailyClaim() { const r = await this.client.rpc('cafe_daily_claim'); await this.refresh(); return r; }

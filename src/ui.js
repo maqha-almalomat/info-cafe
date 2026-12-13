@@ -382,14 +382,14 @@ export function createUI(backend, hooks) {
       loungeTimer = setInterval(loadLounge, 6000);
       return;
     }
-    if (id === 'private') { privOpenId = null; render(); loadPrivate(); privTimer = setInterval(() => loadPrivate(true), 8000); return; }
+    if (id === 'private') { privOpenId = privOpenNext; privOpenNext = null; render(); loadPrivate(); privTimer = setInterval(() => loadPrivate(true), 8000); return; }
     render();
   }
 
   // ---------- الدردشة الخاصة: جروبات بيعملها الأعضاء بنفسهم ----------
   // قواعد أحمد: أي عدد أعضاء، مفيش انتهاء إلا بالقفل، اللي بيتبعتله دعوة يقدر يرفض،
   // والمدير بيقرا كل دردشة — ونور بتقول ده بصراحة أول ما الدردشة تتفتح.
-  let priv = null, privOpenId = null, privMembers = null, privTimer = null, privTitle = '', privBusy = false;
+  let priv = null, privOpenId = null, privOpenNext = null, privMembers = null, privTimer = null, privTitle = '', privBusy = false;
   async function loadPrivate(quiet = false) {
     if (!backend.privateView) { priv = { chats: [], invites: 0, unavailable: true }; render(); return; }
     try { priv = await backend.privateView(); }
@@ -1330,74 +1330,119 @@ export function createUI(backend, hooks) {
       note('نسيتها؟ رئيس المجلس يعملك واحدة جديدة ويبعتهالك.')];
   }
 
-  // ===== المهمة السرية: كمال بيسلّمها، العضو بيقول خلّصها، وكمال بيراجع =====
-  let missionMine = 'loading', missionAll = null, missionForm = { text: '', points: 20 };
+  // ===== المهمة السرية: عضو بيعرض شغل بسعر على عضو اختاره من «الإنجاز»،
+  // ===== ورئيس المجلس بيوافق الأول — وبعدها العرض بيروح للعضو هو بس =====
+  const SECRET_ST = {
+    awaiting_chair: 'مستنية موافقة رئيس المجلس',
+    offered: 'وصلت ومستنية رد العضو',
+    accepted: 'اتقبلت',
+    refused: 'العضو اعتذر',
+    chair_rejected: 'رئيس المجلس رفضها',
+    withdrawn: 'سحبتها',
+  };
+  const SECRET_MIN = 50;
+  let secretToMe = 'loading', secretOut = 'loading', secretErr = false;
+  let secretForm = { targetId: '', text: '', price: '' };
+  let reoffer = null; // { id, targetId, price }
+
+  function loadSecret() {
+    secretErr = false; secretToMe = 'loading'; secretOut = 'loading';
+    Promise.all([backend.secretMine(), backend.secretAuthored(), backend.leaderboardRows()])
+      .then(([a, b]) => { secretToMe = a || []; secretOut = b || []; render(); })
+      .catch(() => { secretErr = true; secretToMe = 'error'; secretOut = 'error'; render(); });
+  }
+
+  // العضو المختار بيتاخد من لوحة الإنجاز: نشيط وسريع باين من الأرقام
+  function secretPicker(name, value, onpick) {
+    const rows = leaderboardRows(backend.leaderboard ? backend.leaderboard() : []).filter(m => m.id && !m.me && !m.chair);
+    if (!rows.length) return note('مفيش أعضاء تانيين تختار منهم لسه.');
+    return h('div', { class: 'picks' }, ...rows.slice(0, 30).map(m => h('label', { class: 'pick' },
+      h('input', { type: 'radio', name, value: m.id, checked: value === m.id, onchange: () => onpick(m.id) }),
+      h('span', {}, m.pseudonym),
+      h('span', { class: 'meta' }, `حلّ ${m.solved} • قبول ${m.rate === null ? '—' : m.rate + '%'} • ${m.pointsEarned} نقطة`))));
+  }
+
+  function openSecretChat(id) { privOpenNext = id; goTab('private'); }
+
+  function reofferForm(m) {
+    const price = h('input', { placeholder: 'السعر الجديد', inputmode: 'numeric', value: reoffer.price, oninput: e => { reoffer.price = e.target.value; } });
+    return h('div', { class: 'form' },
+      note('نفس العضو تاني لازم سعر أعلى. أو اختار عضو تاني.'),
+      secretPicker('reofferTarget', reoffer.targetId, id => { reoffer.targetId = id; }),
+      price,
+      h('button', { class: 'btn', onclick: () => {
+        run(async () => { await backend.secretReoffer(m.id, reoffer.targetId, reoffer.price); reoffer = null; loadSecret(); }, 'راح لرئيس المجلس تاني');
+      } }, 'ابعت تاني'));
+  }
+
   function missionTab() {
     const out = [];
-    const chair = !!(backend.isChair && backend.isChair());
-    if (missionMine === 'loading') {
-      out.push(note('لحظة…'));
-      // فشل التحميل مش معناه «مفيش مهمة»: لازم يبان فرق بين الاتنين
-      backend.missionMy().then(m => { missionMine = m || null; render(); }).catch(() => { missionMine = 'error'; render(); });
-      return out;
-    }
-    if (!chair) {
-      if (missionMine === 'error') {
-        out.push(h('div', { class: 'card' },
-          h('div', { class: 'cardhead' }, h('b', {}, 'مهمتك السرية'), h('span', { class: 'st' }, 'مش عارفين نوصلها')),
-          h('div', {}, 'حصلت مشكلة وإحنا بنجيب مهمتك. ده مش معناه إن مفيش مهمة — جرّب تاني.'),
-          h('button', { class: 'btn', onclick: () => { missionMine = 'loading'; render(); } }, 'جرّب تاني')));
-        return out;
-      }
-      if (!missionMine) {
-        // مفيش مهمة لسه: بطاقة كاملة بدل سطر واحد على ورقة فاضية
-        out.push(h('div', { class: 'card' },
-          h('div', { class: 'cardhead' }, h('b', {}, 'مهمتك السرية'), h('span', { class: 'st' }, 'لسه ما اتسلّمتش')),
-          h('div', {}, 'كمال لسه ما سلّمكش مهمة. هو اللي بيسلّمها بنفسه، وبتتغيّر كل أسبوع.'),
-          h('div', { class: 'meta' }, 'مهمة واحدة في الأسبوع • محدش بيشوف مهمتك غيرك'),
-          h('div', { class: 'meta' }, 'لو عدّى أسبوع من غير مهمة، كلّم كمال عند الاستقبال.')));
-        return out;
-      }
-      const m = missionMine;
-      const st = { assigned: 'مستنية منك', done: 'قلت خلّصتها — مستنية كمال يراجع', approved: 'اتقبلت والنقاط نزلت', rejected: 'كمال رفضها' }[m.status] || m.status;
+    if (!backend.secretMine) { out.push(note('المهمة السرية بتشتغل على الحساب الحقيقي بس.')); return out; }
+    if (secretToMe === 'loading') { loadSecret(); out.push(note('لحظة…')); return out; }
+    if (secretErr) {
       out.push(h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('b', {}, 'مهمتك السرية'), h('span', { class: 'st' }, st)),
-        h('div', {}, m.text),
-        h('div', { class: 'meta' }, `${m.points} نقطة • أسبوع ${m.week}${m.currentWeek ? '' : ' (قديمة)'}`),
-        m.reviewNote ? note('ملاحظة كمال: ' + m.reviewNote) : null,
-        (m.status === 'assigned' || m.status === 'rejected')
-          ? h('button', { class: 'btn', onclick: async () => { await run(async () => { await backend.missionDone(); missionMine = await backend.missionMy(); }, 'كمال هيشوفها ويراجعها'); render(); } }, 'خلصتها')
-          : null));
+        h('div', { class: 'cardhead' }, h('b', {}, 'المهمة السرية'), h('span', { class: 'st' }, 'مش عارفين نوصلها')),
+        h('div', {}, 'حصلت مشكلة وإحنا بنجيب العروض. ده مش معناه إن مفيش عروض — جرّب تاني.'),
+        h('button', { class: 'btn', onclick: () => { loadSecret(); render(); } }, 'جرّب تاني')));
       return out;
     }
-    if (!Array.isArray(backend.members)) {
-      out.push(note('لحظة…'));
-      Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
-      return out;
-    }
-    const sel = h('select', {}, ...backend.members.filter(m => m.role !== 'chair' && !m.deleted && !m.disabled).map(m => h('option', { value: m.id }, m.pseudonym)));
-    const txt = h('input', { placeholder: 'المهمة (فعل جوّه المقهى)', value: missionForm.text });
-    const pts = h('input', { placeholder: 'النقاط', inputmode: 'numeric', value: String(missionForm.points) });
-    out.push(h('div', { class: 'form' }, h('label', {}, 'سلّم مهمة سرية'), sel, txt, pts,
-      h('button', { class: 'btn', onclick: async () => {
-        const ok = await run(async () => { await backend.missionAssign(sel.value, txt.value, pts.value); missionAll = await backend.missionList(); }, 'اتسلّمت المهمة');
-        if (ok) { missionForm.text = ''; render(); }
-      } }, 'سلّم')));
-    if (missionAll == null) {
-      out.push(note('لحظة…'));
-      backend.missionList().then(l => { missionAll = l || []; render(); }).catch(() => { missionAll = []; });
-      return out;
-    }
-    out.push(h('h3', {}, 'المهام وحالتها'));
-    for (const m of missionAll) {
+    out.push(h('p', { class: 'hint' }, 'مهمة سرية: تعرض شغل بسعر على عضو واحد انت اخترته. ما تظهرش على اللوحة، ومحدش يشوفها غيرك والعضو ورئيس المجلس.'));
+
+    out.push(h('h3', {}, 'عروض وصلتلك'));
+    if (!secretToMe.length) out.push(note('مفيش عروض سرية وصلتلك لحد دلوقتي.'));
+    for (const m of secretToMe) {
       out.push(h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('b', {}, m.pseudonym), h('span', { class: 'st' }, m.status)),
+        h('div', { class: 'cardhead' }, h('b', {}, m.author), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
         h('div', {}, m.text),
-        h('div', { class: 'meta' }, `${m.points} نقطة • ${m.week}`),
-        (m.status === 'done' || m.status === 'assigned')
+        h('div', { class: 'meta' }, `${m.price} نقطة`),
+        m.status === 'offered'
           ? h('div', { class: 'rulerow' },
-              h('button', { class: 'btn small', onclick: async () => { await run(async () => { await backend.missionReview(m.id, true); missionAll = await backend.missionList(); }, 'اتقبلت والنقاط نزلت'); render(); } }, 'اقبل وادي النقاط'),
-              h('button', { class: 'btn small ghost', onclick: async () => { await run(async () => { await backend.missionReview(m.id, false, 'مش واضح إنها اتعملت'); missionAll = await backend.missionList(); }, 'اترفضت'); render(); } }, 'ارفض'))
+              h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretRespond(m.id, true); loadSecret(); }, 'قبلت — الدردشة اتفتحت') }, 'اقبل'),
+              h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.secretRespond(m.id, false); loadSecret(); }, 'اعتذرت') }, 'اعتذر'))
+          : null,
+        (m.status === 'accepted' && m.chatId)
+          ? h('button', { class: 'btn small', onclick: () => openSecretChat(m.chatId) }, 'افتح الدردشة')
+          : null));
+    }
+
+    out.push(h('h3', {}, 'ابعت مهمة سرية'));
+    const bal = backend.points ? backend.points() : 0;
+    if (bal < SECRET_MIN) {
+      out.push(note(`المهمة السرية محتاجة ${SECRET_MIN} نقطة على الأقل. عندك ${bal} نقطة.`));
+    } else {
+      out.push(h('p', { class: 'hint' }, 'اختار العضو من «الإنجاز» — اللي باين إنه نشيط وسريع. العرض ما بيوصلش له غير لما رئيس المجلس يوافق.'));
+      out.push(secretPicker('secretTarget', secretForm.targetId, id => { secretForm.targetId = id; }));
+      const txt = h('input', { placeholder: 'المهمة المطلوبة', maxlength: 300, value: secretForm.text, oninput: e => { secretForm.text = e.target.value; } });
+      const price = h('input', { placeholder: 'السعر بالنقاط', inputmode: 'numeric', value: secretForm.price, oninput: e => { secretForm.price = e.target.value; } });
+      out.push(h('div', { class: 'form' }, txt, price,
+        h('button', { class: 'btn', onclick: () => {
+          if (!secretForm.targetId) return toast('اختار العضو الأول.', true);
+          run(async () => {
+            await backend.secretCreate(secretForm.targetId, secretForm.text, secretForm.price);
+            secretForm = { targetId: '', text: '', price: '' };
+            loadSecret();
+          }, 'راح لرئيس المجلس للموافقة');
+        } }, 'ابعت لرئيس المجلس')));
+    }
+
+    out.push(h('h3', {}, 'عروض بعتها'));
+    if (!secretOut.length) out.push(note('لسه ما بعتّش عروض سرية.'));
+    for (const m of secretOut) {
+      out.push(h('div', { class: 'card' },
+        h('div', { class: 'cardhead' }, h('b', {}, 'لـ ' + m.target), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
+        h('div', {}, m.text),
+        h('div', { class: 'meta' }, `${m.price} نقطة`),
+        m.chairNote ? note('ملاحظة رئيس المجلس: ' + m.chairNote) : null,
+        m.status === 'awaiting_chair'
+          ? h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.secretWithdraw(m.id); loadSecret(); }, 'سحبت العرض') }, 'اسحب العرض')
+          : null,
+        (m.status === 'accepted' && m.chatId)
+          ? h('button', { class: 'btn small', onclick: () => openSecretChat(m.chatId) }, 'افتح الدردشة')
+          : null,
+        m.canReoffer
+          ? (reoffer && reoffer.id === m.id
+              ? reofferForm(m)
+              : h('button', { class: 'btn small', onclick: () => { reoffer = { id: m.id, targetId: m.targetId, price: String(Number(m.price) + 5) }; render(); } }, 'ابعت تاني'))
           : null));
     }
     return out;
@@ -1534,6 +1579,7 @@ export function createUI(backend, hooks) {
   // سطر النسخة: للرئيس بس، في آخر «الإدارة»
   const versionLine = () => h('p', { class: 'hint ver' }, 'نسخة الموقع: ', h('span', { dir: 'ltr', style: 'display:inline-block' }, appVersion()));
 
+  let secretChair = 'init';
   function adminTab(v) {
     const out = [];
     // مهمة اليوم: كمال يكتب النهارده أو أي يوم جاي من هنا
@@ -1558,6 +1604,36 @@ export function createUI(backend, hooks) {
           h('span', {}, t.day),
           h('span', { class: 'meta' }, t.text.slice(0, 60) + ' • ' + t.points + ' نقطة'),
           h('button', { class: 'btn small ghost', onclick: () => { dailyForm = { day: t.day, text: t.text, points: t.points }; render(); } }, 'تعديل')));
+      }
+    }
+
+    // المهام السرية: العرض ما بيوصلش للعضو غير بعد موافقة رئيس المجلس
+    out.push(h('h3', {}, 'المهام السرية المستنية موافقتك'),
+      note('العرض بيقف هنا لحد ما توافق. قبل موافقتك ما بيوصلش للعضو، وما بيظهرش على اللوحة.'));
+    if (!backend.secretChairList) {
+      out.push(note('المهمة السرية بتشتغل على الحساب الحقيقي بس.'));
+    } else {
+      if (secretChair === 'init') {
+        secretChair = 'loading';
+        backend.secretChairList().then(l => { secretChair = l || []; render(); }).catch(() => { secretChair = 'error'; render(); });
+      }
+      if (secretChair === 'loading') out.push(note('لحظة…'));
+      else if (secretChair === 'error') out.push(h('div', { class: 'card' },
+        h('div', {}, 'مش عارفين نجيب العروض المستنية. جرّب تاني.'),
+        h('button', { class: 'btn small', onclick: () => { secretChair = 'init'; render(); } }, 'جرّب تاني')));
+      else if (!secretChair.length) out.push(note('مفيش عروض مستنية موافقتك.'));
+      for (const m of (Array.isArray(secretChair) ? secretChair : [])) {
+        out.push(h('div', { class: 'card' },
+          h('div', { class: 'cardhead' }, h('b', {}, m.author + ' → ' + m.target), h('span', { class: 'st' }, m.price + ' نقطة')),
+          h('div', {}, m.text),
+          h('div', { class: 'meta' }, m.attempt > 1 ? ('محاولة رقم ' + m.attempt) : 'أول عرض'),
+          h('div', { class: 'rulerow' },
+            h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretChairDecide(m.id, true); secretChair = 'init'; render(); }, 'وافقت — العرض راح للعضو') }, 'موافق'),
+            h('button', { class: 'btn small ghost', onclick: () => {
+              const why = prompt('سبب الرفض (اختياري)؟');
+              if (why === null) return;
+              run(async () => { await backend.secretChairDecide(m.id, false, why); secretChair = 'init'; render(); }, 'اترفض');
+            } }, 'ارفض'))));
       }
     }
 

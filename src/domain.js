@@ -75,7 +75,7 @@ export function leaderboardScore(m) {
 export function leaderboardRows(members) {
   return (members || []).map(m => {
     const rate = acceptRateOf(m);
-    return { pseudonym: m.pseudonym, me: !!m.me, chair: !!m.chair, joinedAt: m.joinedAt,
+    return { id: m.id, pseudonym: m.pseudonym, me: !!m.me, chair: !!m.chair, joinedAt: m.joinedAt,
       solved: Number(m.solved || 0), delivered: Number(m.delivered || 0), accepted: Number(m.accepted || 0),
       pointsEarned: Number(m.pointsEarned || 0), rate, score: leaderboardScore(m) };
   }).sort((a, b) => b.score - a.score || b.solved - a.solved
