@@ -159,7 +159,7 @@ export function createUI(backend, hooks) {
     const mail = emailField(lastEmail);
     const pw = pwField(signup ? 'كلمة المرور (8 أحرف على الأقل، فيها حرف ورقم)' : 'كلمة المرور', signup ? 'new-password' : 'current-password');
     pw.value = authDraft.pw;
-    const phone = h('input', { placeholder: 'رقم التليفون (إجباري — بيتحفظ عند رئيس المجلس بس)', inputmode: 'tel', autocomplete: 'tel', value: authDraft.phone || '' });
+    const phone = h('input', { placeholder: 'رقم التليفون', inputmode: 'tel', autocomplete: 'tel', value: authDraft.phone || '' });
     const code = h('input', { placeholder: 'رمز الدعوة', value: invite, autocapitalize: 'characters' });
     const go = h('button', { class: 'btn', onclick: async () => {
       if (go.disabled) return;
@@ -192,7 +192,6 @@ export function createUI(backend, hooks) {
         renderAuth();
       } finally { go.disabled = false; go.textContent = label; }
     } }, signup ? 'إنشاء حساب' : 'دخول');
-    const first = !Object.keys(backend.state.users).length;
     el.auth.replaceChildren(authShell(
       h('p', { class: 'lead' }, 'الدخول بدعوة خاصة فقط. اطلب معلومة من النادل، أو خذ مهمة من اللوحة.'),
       authError ? h('p', { class: 'autherr', role: 'alert' }, authError) : null,
@@ -209,7 +208,6 @@ export function createUI(backend, hooks) {
       go,
       !signup && byEmail() ? linkBtn('نسيت كلمة المرور؟', () => { authMode = 'reset'; renderAuth(); }) : null,
       signup ? h('p', { class: 'hint' }, 'الاسم المستعار هو اللي بيظهر لأعضاء المقهى. اختاره زي ما تحب.') : null,
-      first && signup ? h('p', { class: 'hint' }, 'أول حساب: استخدم رمز التأسيس FOUNDER ليصبح رئيس المجلس.') : null,
       h('p', { class: 'hint' }, 'الحسابات والطلبات محفوظة على الخادم، وكل عضو يرى ما يخصه فقط.'),
       h('p', { class: 'hint ver' }, 'نسخة الموقع: ' + appVersion())));
   }
