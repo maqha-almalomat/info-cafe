@@ -364,6 +364,7 @@ export function createUI(backend, hooks) {
       .catch(e => toast(e instanceof CafeError ? e.message : 'مش عارفين نحمّل لوحة الإنجاز.', true));
   }
   function goTab(id) {
+    if (id === 'bets' && !backend.isChair()) id = 'order';
     tab = id;
     // العضو شاف التبويب، فالحاجات اللي فيه بقت مقروءة
     if (id === 'mine') { markSeen('r', backend.view().mine); hooks.onChange?.(); }
@@ -733,7 +734,11 @@ export function createUI(backend, hooks) {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
     const v = backend.view();
-    let tabs = backend.isChair() ? [...TABS, ['admin', 'الإدارة']] : TABS;
+    const chairNow = !!backend.isChair();
+    // «الرهانات» لسه مش قابلة للاستخدام لعضو عادي (مفيش رهانات مفتوحة، والعضو الجديد من صفر)
+    // فبتظهر لرئيس المجلس بس لحد ما تتبني للكل — الحاجة الناقصة أوضح من الحاجة الميتة.
+    let tabs = chairNow ? [...TABS, ['admin', 'الإدارة']] : TABS.filter(([id]) => id !== 'bets');
+    if (!chairNow && tab === 'bets') tab = 'order';
     // الباب اللي مش متاح ما يظهرش أصلًا (مش تبويب فاضي بيقول «مش متاحة»)
     if (priv && priv.unavailable) {
       tabs = tabs.filter(([id]) => id !== 'private');
@@ -1059,7 +1064,7 @@ export function createUI(backend, hooks) {
       const list = MENUS[wWho] || [];
       // البند اللي لسه مش مبني بيتعلّم «قريبًا» وبشكل مختلف، عشان ما يبانش شغال
       // البند اللي لسه مش مبني مش بيظهر خالص — مفيش وعود بـ«قريبًا»
-      const items = list.filter(it => it.ready).map(it => h('button', {
+      const items = list.filter(it => it.ready && (it.tab !== 'bets' || backend.isChair())).map(it => h('button', {
         class: 'bub-item' + (svcKey === it.key ? ' sel' : ''),
         onclick: () => pickService(it),
       }, it.label));
