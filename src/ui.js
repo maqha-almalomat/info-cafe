@@ -832,9 +832,10 @@ export function createUI(backend, hooks) {
     if (!dailyState) { chip.hidden = true; return; }
     chip.hidden = false;
     chip.classList.toggle('done', !!dailyState.mine);
+    const t = String(dailyState.text || '').trim();
     chip.textContent = dailyState.mine
       ? '✓ مهمة اليوم خلصت'
-      : `☀️ مهمة اليوم (+${dailyState.points}) — دوس لما تخلّصها`;
+      : `☀️ مهمة اليوم (+${dailyState.points}): ${t.length > 70 ? t.slice(0, 70) + '…' : t}`;
   }
   document.addEventListener('click', async e => {
     const chip = e.target.closest && e.target.closest('#daily');
