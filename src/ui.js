@@ -865,7 +865,7 @@ export function createUI(backend, hooks) {
   const safeUrl = u => (/^https?:\/\/[^\s]+$/i.test(String(u || '')) ? String(u) : null);
 
   function qaAnswerRow(q, a) {
-    const accept = q.mine && !q.acceptedAnswerId
+    const accept = q.canAccept && !q.acceptedAnswerId
       ? h('button', { class: 'btn small', onclick: async () => {
           const ok = await run(() => backend.qaAccept(a.id), 'اخترت الإجابة المقبولة');
           if (ok) { loadQa(); refreshWeekly(); }
@@ -914,8 +914,9 @@ export function createUI(backend, hooks) {
         h('span', { class: 'meta' }, `${q.author} • ${q.answersCount} إجابة`),
         q.mine ? h('i', { class: 'qa-chip soft' }, 'سؤالك') : null),
       h('p', { class: 'txt' }, q.text),
+      safeUrl(q.source) ? h('a', { class: 'qa-src', href: safeUrl(q.source), target: '_blank', rel: 'noopener noreferrer' }, 'المصدر ↗') : null,
       ...(q.answers || []).map(a => qaAnswerRow(q, a)),
-      q.mine && !q.acceptedAnswerId && (q.answers || []).length ? note('اختار أفضل إجابة من اللي فوق.') : null,
+      q.canAccept && !q.acceptedAnswerId && (q.answers || []).length ? note('اختار أفضل إجابة من اللي فوق.') : null,
       q.acceptedAnswerId ? note('السؤال اتقفل — الإجابة المقبولة فوق.') : null,
       form);
   }
