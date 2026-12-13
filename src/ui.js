@@ -1343,8 +1343,18 @@ export function createUI(backend, hooks) {
     cancelled_short: 'اتلغت — الرصيد ما غطّاش السعر وقت القبول',
   };
   const SECRET_MIN = 50;
+  const fmtLeft = ms => {
+    if (ms <= 0) return 'خلص الوقت';
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+    if (h > 0) return `${h} ساعة و${m} دقيقة`;
+    return `${Math.max(1, m)} دقيقة`;
+  };
+  const deadlineLine = m => m.deadlineAt
+    ? `المدة: لحد ${fmt(m.deadlineAt)}` + (Date.now() > m.deadlineAt ? ' — خلصت' : ` — فاضل ${fmtLeft(m.deadlineAt - Date.now())}`)
+    : 'من غير مدة';
   let secretToMe = 'loading', secretOut = 'loading', secretErr = false;
-  let secretForm = { targetId: '', text: '', price: '' };
+  let secretForm = { targetId: '', text: '', price: '', days: '' };
+  let missionTick = null;
   let reoffer = null; // { id, targetId, price }
 
   function loadSecret() {
@@ -1380,6 +1390,8 @@ export function createUI(backend, hooks) {
   function missionTab() {
     const out = [];
     if (!backend.secretMine) { out.push(note('المهمة السرية بتشتغل على الحساب الحقيقي بس.')); return out; }
+    // العدّادات بتتحدّث كل دقيقة والتبويب مفتوح
+    if (!missionTick) missionTick = setInterval(() => { if (tab === 'mission' && !chat) render(); }, 60000);
     if (secretToMe === 'loading') { loadSecret(); out.push(note('لحظة…')); return out; }
     if (secretErr) {
       out.push(h('div', { class: 'card' },
@@ -1397,8 +1409,24 @@ export function createUI(backend, hooks) {
         h('div', { class: 'cardhead' }, h('b', {}, m.author), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
         h('div', {}, m.text),
         h('div', { class: 'meta' }, `${m.price} نقطة`),
+        h('div', { class: 'meta' }, deadlineLine(m)),
         m.status === 'cancelled_short'
           ? note('العرض اتلغى: رصيد صاحبه ما كانش يغطي السعر وقت القبول. التعويض وصلّك في رصيدك.')
+          : null,
+        m.status === 'delivered'
+          ? note(`سلّمت — صاحب المهمة بيراجع. فاضل ${fmtLeft((m.reviewDueAt || 0) - Date.now())} وبعدها بتتقبل تلقائي والنقاط تنزل رصيدك.`)
+          : null,
+        m.status === 'approved'
+          ? note('اتقبلت والنقاط نزلت رصيدك' + (m.autoApproved ? ' — موافقة تلقائية بعد مدة المراجعة.' : '.'))
+          : null,
+        m.status === 'disputed'
+          ? note('صاحب المهمة اعترض، والشكوى عند رئيس المجلس. النقاط محجوزة لحد حكمه.')
+          : null,
+        m.status === 'refunded'
+          ? note('رئيس المجلس رجّع النقاط لصاحب المهمة.')
+          : null,
+        m.status === 'accepted'
+          ? h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretDeliver(m.id); loadSecret(); }, 'اتسجل التسليم — صاحب المهمة عنده ٥ ساعات يرد') }, 'سلّمت')
           : null,
         m.status === 'offered'
           ? h('div', { class: 'rulerow' },
@@ -1425,12 +1453,13 @@ export function createUI(backend, hooks) {
       out.push(secretPicker('secretTarget', secretForm.targetId, id => { secretForm.targetId = id; }));
       const txt = h('input', { placeholder: 'المهمة المطلوبة', maxlength: 300, value: secretForm.text, oninput: e => { secretForm.text = e.target.value; } });
       const price = h('input', { placeholder: 'السعر بالنقاط', inputmode: 'numeric', value: secretForm.price, oninput: e => { secretForm.price = e.target.value; } });
-      out.push(h('div', { class: 'form' }, txt, price,
+      const days = h('input', { placeholder: 'مدة اختيارية بالأيام (فاضية = من غير مدة)', inputmode: 'numeric', value: secretForm.days, oninput: e => { secretForm.days = e.target.value; } });
+      out.push(h('div', { class: 'form' }, txt, price, days,
         h('button', { class: 'btn', onclick: () => {
           if (!secretForm.targetId) return toast('اختار العضو الأول.', true);
           run(async () => {
-            await backend.secretCreate(secretForm.targetId, secretForm.text, secretForm.price);
-            secretForm = { targetId: '', text: '', price: '' };
+            await backend.secretCreate(secretForm.targetId, secretForm.text, secretForm.price, secretForm.days);
+            secretForm = { targetId: '', text: '', price: '', days: '' };
             loadSecret();
           }, 'راح لرئيس المجلس للموافقة');
         } }, 'ابعت لرئيس المجلس')));
@@ -1443,7 +1472,28 @@ export function createUI(backend, hooks) {
         h('div', { class: 'cardhead' }, h('b', {}, 'لـ ' + m.target), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
         h('div', {}, m.text),
         h('div', { class: 'meta' }, `${m.price} نقطة` + (m.status === 'accepted' ? ' • محجوزة من رصيدك' : '')),
+        h('div', { class: 'meta' }, deadlineLine(m)),
         m.chairNote ? note('ملاحظة رئيس المجلس: ' + m.chairNote) : null,
+        m.status === 'delivered'
+          ? h('div', {},
+              note(`العضو قال إنه سلّم. عندك ${fmtLeft((m.reviewDueAt || 0) - Date.now())} توافق أو تعترض — لو ما ردّتش، بتتقبل تلقائي والنقاط تنزل رصيده.`),
+              h('div', { class: 'rulerow' },
+                h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretAuthorDecide(m.id, true); loadSecret(); }, 'اتقبلت والنقاط نزلت رصيده') }, 'موافق — النقاط تروح له'),
+                h('button', { class: 'btn small ghost', onclick: () => {
+                  const why = prompt('سبب الاعتراض؟ (بيروح لرئيس المجلس)');
+                  if (why === null) return;
+                  run(async () => { await backend.secretAuthorDecide(m.id, false, why); loadSecret(); }, 'اتفتحت شكوى عند رئيس المجلس');
+                } }, 'اعترض')))
+          : null,
+        m.status === 'approved'
+          ? note('اتقبلت' + (m.autoApproved ? ' تلقائي بعد مدة المراجعة' : '') + ' — النقاط نزلت رصيد العضو.')
+          : null,
+        m.status === 'disputed'
+          ? note('الشكوى عند رئيس المجلس' + (m.disputeReason ? ': ' + m.disputeReason : '.'))
+          : null,
+        m.status === 'refunded'
+          ? note('رئيس المجلس رجّع لك النقاط' + (m.rulingNote ? ' — ' + m.rulingNote : '.'))
+          : null,
         m.status === 'cancelled_short'
           ? note('العرض اتلغى: رصيدك ما كانش يغطي السعر وقت القبول، واتحوّل ليه ' + (m.penaltyPoints || 0) + ' نقطة تعويض عن وقته.')
           : null,
@@ -1631,7 +1681,7 @@ export function createUI(backend, hooks) {
 
     // المهام السرية: العرض ما بيوصلش للعضو غير بعد موافقة رئيس المجلس
     out.push(h('h3', {}, 'المهام السرية المستنية موافقتك'),
-      note('العرض بيقف هنا لحد ما توافق. قبل موافقتك ما بيوصلش للعضو، وما بيظهرش على اللوحة.'));
+      note('العرض بيقف هنا لحد ما توافق. قبل موافقتك ما بيوصلش للعضو، وما بيظهرش على اللوحة. والشكاوى اللي بتوصل من صاحب مهمة بعد التسليم بتحتاج حكمك انت.'));
     if (!backend.secretChairList) {
       out.push(note('المهمة السرية بتشتغل على الحساب الحقيقي بس.'));
     } else {
@@ -1645,17 +1695,35 @@ export function createUI(backend, hooks) {
         h('button', { class: 'btn small', onclick: () => { secretChair = 'init'; render(); } }, 'جرّب تاني')));
       else if (!secretChair.length) out.push(note('مفيش عروض مستنية موافقتك.'));
       for (const m of (Array.isArray(secretChair) ? secretChair : [])) {
+        const disputed = m.status === 'disputed';
         out.push(h('div', { class: 'card' },
-          h('div', { class: 'cardhead' }, h('b', {}, m.author + ' → ' + m.target), h('span', { class: 'st' }, m.price + ' نقطة')),
+          h('div', { class: 'cardhead' }, h('b', {}, m.author + ' → ' + m.target),
+            h('span', { class: 'st' }, (disputed ? 'شكوى • ' : '') + m.price + ' نقطة')),
           h('div', {}, m.text),
-          h('div', { class: 'meta' }, (m.attempt > 1 ? ('محاولة رقم ' + m.attempt) : 'أول عرض') + (m.authorBalance != null ? (' • رصيد صاحب المهمة ' + m.authorBalance + ' نقطة') : '')),
-          h('div', { class: 'rulerow' },
-            h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretChairDecide(m.id, true); secretChair = 'init'; render(); }, 'وافقت — العرض راح للعضو') }, 'موافق'),
-            h('button', { class: 'btn small ghost', onclick: () => {
-              const why = prompt('سبب الرفض (اختياري)؟');
-              if (why === null) return;
-              run(async () => { await backend.secretChairDecide(m.id, false, why); secretChair = 'init'; render(); }, 'اترفض');
-            } }, 'ارفض'))));
+          h('div', { class: 'meta' }, disputed
+            ? 'سلّم ' + fmt(m.deliveredAt) + ' • اعترض ' + fmt(m.disputedAt)
+            : (m.attempt > 1 ? ('محاولة رقم ' + m.attempt) : 'أول عرض') + (m.authorBalance != null ? (' • رصيد صاحب المهمة ' + m.authorBalance + ' نقطة') : '')),
+          m.deadlineAt ? h('div', { class: 'meta' }, 'المدة: لحد ' + fmt(m.deadlineAt)) : null,
+          disputed && m.disputeReason ? note('سبب الاعتراض: ' + m.disputeReason) : null,
+          disputed
+            ? h('div', { class: 'rulerow' },
+                h('button', { class: 'btn small', onclick: () => {
+                  const why = prompt('ملاحظة الحكم (اختياري)؟');
+                  if (why === null) return;
+                  run(async () => { await backend.secretChairRule(m.id, true, why); secretChair = 'init'; render(); }, 'النقاط نزلت رصيد المنفّذ');
+                } }, 'النقاط للمنفّذ'),
+                h('button', { class: 'btn small ghost', onclick: () => {
+                  const why = prompt('ملاحظة الحكم (اختياري)؟');
+                  if (why === null) return;
+                  run(async () => { await backend.secretChairRule(m.id, false, why); secretChair = 'init'; render(); }, 'النقاط رجعت لصاحب المهمة');
+                } }, 'رجّع النقاط لصاحبها'))
+            : h('div', { class: 'rulerow' },
+                h('button', { class: 'btn small', onclick: () => run(async () => { await backend.secretChairDecide(m.id, true); secretChair = 'init'; render(); }, 'وافقت — العرض راح للعضو') }, 'موافق'),
+                h('button', { class: 'btn small ghost', onclick: () => {
+                  const why = prompt('سبب الرفض (اختياري)؟');
+                  if (why === null) return;
+                  run(async () => { await backend.secretChairDecide(m.id, false, why); secretChair = 'init'; render(); }, 'اترفض');
+                } }, 'ارفض'))));
       }
     }
 
