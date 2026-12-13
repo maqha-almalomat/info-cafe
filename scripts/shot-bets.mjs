@@ -30,10 +30,10 @@ await page.goto('https://maqha-almalomat.github.io/info-cafe/?e2e=1', { waitUnti
 await page.waitForFunction(() => { const a = document.getElementById('auth'); return a && a.hidden; }, { timeout: 60000 });
 await new Promise(r => setTimeout(r, 3000));
 console.log('VERSION', await page.evaluate(() => document.querySelector('meta[name="app-version"]').content));
-const tabs = await page.evaluate(() => [...document.querySelectorAll('#sheetTabs .tab')].map(t => t.textContent.trim()));
-console.log('TABS', JSON.stringify(tabs));
 await page.evaluate(() => window.__cafeUI.open('bets'));
 await new Promise(r => setTimeout(r, 3000));
+const tabs = await page.evaluate(() => [...document.querySelectorAll('#sheetTabs .tab')].map(t => t.textContent.trim()));
+console.log('TABS', JSON.stringify(tabs));
 const body = await page.evaluate(() => document.getElementById('sheetBody').innerText);
 console.log('BETS_BODY', body.slice(0, 500).replace(/\n+/g, ' | '));
 const buttons = await page.evaluate(() => [...document.querySelectorAll('#sheetBody button')].map(b => b.textContent.trim()));
