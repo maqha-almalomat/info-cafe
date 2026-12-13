@@ -1375,7 +1375,7 @@ export function createUI(backend, hooks) {
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
       return out;
     }
-    const sel = h('select', {}, ...backend.members.filter(m => m.role !== 'chair').map(m => h('option', { value: m.id }, m.pseudonym)));
+    const sel = h('select', {}, ...backend.members.filter(m => m.role !== 'chair' && !m.deleted && !m.disabled).map(m => h('option', { value: m.id }, m.pseudonym)));
     const txt = h('input', { placeholder: 'المهمة (فعل جوّه المقهى)', value: missionForm.text });
     const pts = h('input', { placeholder: 'النقاط', inputmode: 'numeric', value: String(missionForm.points) });
     out.push(h('div', { class: 'form' }, h('label', {}, 'سلّم مهمة سرية'), sel, txt, pts,
@@ -1570,10 +1570,10 @@ export function createUI(backend, hooks) {
     if (!Array.isArray(backend.members)) {
       out.push(note('لحظة…'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
-    } else if (!backend.members.length) {
+    } else if (!backend.members.filter(m => !m.deleted).length) {
       out.push(note('مفيش أعضاء تانيين غيرك.'));
     } else {
-      for (const m of backend.members) {
+      for (const m of backend.members.filter(m => !m.deleted)) {
         // صف رئيس المجلس نفسه: مفيش تعطيل ومفيش حذف — ما يقفلش نفسه برّه
         const isChair = m.role === 'chair';
         const state = m.deleted ? ' — محذوف' : (m.disabled ? ' — معطّل' : '');
