@@ -52,7 +52,7 @@ export function createUI(backend, hooks) {
       toast('بيسجّل... دوس «وقّف التسجيل» لما تخلص.');
       render();
     } catch (e) {
-      toast('الميكروفون مش متاح. لازم تسمح للموقع بالتسجيل من إعدادات المتصفح.', true);
+      toast('الميكروفون مش شغال. اسمح للموقع بالتسجيل من إعدادات المتصفح.', true);
     }
   }
 
@@ -75,7 +75,7 @@ export function createUI(backend, hooks) {
   function toast(msg, bad = false) { el.toast.textContent = msg; el.toast.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => el.toast.className = 'toast', 3200); }
   // يشغّل عملية ويعرض نتيجتها. تقبل المتزامن (النسخة المحلية) وغير المتزامن (الخادم).
   const run = (fn, okMsg) => {
-    const fail = e => { toast(e instanceof CafeError ? e.message : 'حدث خطأ غير متوقع: ' + e.message, true); console.error(e); return false; };
+    const fail = e => { toast(e instanceof CafeError ? e.message : 'حصلت مشكلة: ' + e.message, true); console.error(e); return false; };
     try {
       const r = fn();
       if (r && typeof r.then === 'function') return r.then(x => { if (okMsg) toast(okMsg); return x == null ? true : x; }, fail);
@@ -308,7 +308,7 @@ export function createUI(backend, hooks) {
     if (t.length > CHAT.MAX_LEN) { toast(`الرسالة أطول من ${CHAT.MAX_LEN} حرفًا.`, true); return; }
     chat.input.value = '';
     try { await backend.chatSend(chat.id, t); await loadChat(false); }
-    catch (e) { chat.input.value = t; toast(e instanceof CafeError ? e.message : 'تعذّر إرسال الرسالة.', true); }
+    catch (e) { chat.input.value = t; toast(e instanceof CafeError ? e.message : 'مش عارفين نبعت الرسالة.', true); }
   }
 
   const bubble = m => h('div', { class: 'bub' + (m.mine ? ' me' : '') },
@@ -340,14 +340,14 @@ export function createUI(backend, hooks) {
     chat.input.placeholder = chat.open ? 'اكتب رسالتك…' : 'الدردشة مقفولة على الطلب ده';
     if (chat.err && !chat.errShown) {
       chat.errShown = true;
-      toast(chat.err instanceof CafeError ? chat.err.message : 'تعذّر تحميل الدردشة.', true);
+      toast(chat.err instanceof CafeError ? chat.err.message : 'مش عارفين نحمّل الدردشة.', true);
     }
   }
 
   // لوحة الإنجاز (المرحلة 2)
   function rankTab() {
     const rows = leaderboardRows(backend.leaderboard ? backend.leaderboard() : []);
-    const out = [h('p', { class: 'hint' }, 'الترتيب على: عدد الطلبات اللي حلّها، نسبة القبول (اللي قبل من اللي سلّم)، والنقاط اللي كسبها من المهام — مش على النقاط وحدها.')];
+    const out = [h('p', { class: 'hint' }, 'الترتيب على عدد الطلبات اللي حلّها، ونسبة القبول (اللي قبل من اللي سلّم)، والنقاط اللي كسبها من المهام — مش على النقاط لوحدها.')];
     if (!rows.length) { out.push(note('لحظة…')); return out; }
     out.push(h('div', { class: 'rank' }, ...rows.slice(0, 30).map((m, i) => h('div', { class: 'rankrow' + (m.me ? ' me' : '') },
       h('span', { class: 'rankpos' }, i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1)),
@@ -361,7 +361,7 @@ export function createUI(backend, hooks) {
     render();
     Promise.resolve(backend.leaderboardRows ? backend.leaderboardRows() : null)
       .then(() => { if (tab === 'rank' && !chat) render(); })
-      .catch(e => toast(e instanceof CafeError ? e.message : 'تعذّر تحميل لوحة الإنجاز.', true));
+      .catch(e => toast(e instanceof CafeError ? e.message : 'مش عارفين نحمّل لوحة الإنجاز.', true));
   }
   function goTab(id) {
     tab = id;
@@ -393,7 +393,7 @@ export function createUI(backend, hooks) {
   async function loadPrivate(quiet = false) {
     if (!backend.privateView) { priv = { chats: [], invites: 0, unavailable: true }; render(); return; }
     try { priv = await backend.privateView(); }
-    catch (e) { if (!quiet) toast(e instanceof CafeError ? e.message : 'تعذّر تحميل الدردشات.', true); priv = priv || { chats: [], invites: 0 }; }
+    catch (e) { if (!quiet) toast(e instanceof CafeError ? e.message : 'مش عارفين نحمّل الدردشات.', true); priv = priv || { chats: [], invites: 0 }; }
     render();
   }
   async function ensureMembers() {
@@ -408,7 +408,7 @@ export function createUI(backend, hooks) {
       privTitle = '';
       toast('الدردشة اتعملت، والدعوات وصلت.');
       await loadPrivate();
-    } catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر عمل الدردشة.', true); }
+    } catch (e) { toast(e instanceof CafeError ? e.message : 'مش عارفين نعمل الدردشة.', true); }
     finally { privBusy = false; }
   }
   async function privateReply(id, answer) {
@@ -416,17 +416,17 @@ export function createUI(backend, hooks) {
       await backend.privateReply(id, answer);
       toast(answer === 'join' ? 'دخلت الدردشة.' : 'رفضت الدعوة، وصاحبها هيعرف إنها اترفضت.');
       await loadPrivate();
-    } catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الرد.', true); }
+    } catch (e) { toast(e instanceof CafeError ? e.message : 'مش عارفين نرد.', true); }
   }
   async function privateSend(id, text) {
     const body = String(text || '').trim();
     if (!body) return;
     try { await backend.privateSend(id, body); await loadPrivate(true); }
-    catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الإرسال.', true); }
+    catch (e) { toast(e instanceof CafeError ? e.message : 'مش عارفين نبعت.', true); }
   }
   async function privateClose(id) {
     try { await backend.privateClose(id); toast('الدردشة اتقفلت.'); await loadPrivate(); }
-    catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر القفل.', true); }
+    catch (e) { toast(e instanceof CafeError ? e.message : 'مش عارفين نقفل.', true); }
   }
   function privateThread(c) {
     const input = h('textarea', { rows: 1, maxlength: 400, placeholder: c.closed ? 'الدردشة مقفولة.' : 'اكتب رسالتك…', disabled: c.closed });
@@ -442,7 +442,6 @@ export function createUI(backend, hooks) {
   }
   function privateTab() {
     if (!priv) { loadPrivate(); return [note('لحظة…')]; }
-    if (priv.unavailable) return [note('الدردشات الخاصة مش متاحة في النسخة دي.')];
     const out = [h('p', { class: 'hint' }, line('waitress', 'managerReads'))];
     const invites = priv.chats.filter(c => !c.closed && c.members.some(m => m.me && m.status === 'invited'));
     if (invites.length) {
@@ -514,7 +513,7 @@ export function createUI(backend, hooks) {
   }
   async function loadLounge() {
     try { const r = await backend.loadLounge(); loungeMsgs = (r && r.messages) || []; }
-    catch (e) { if (!loungeMsgs.length) toast(e instanceof CafeError ? e.message : 'تعذّر فتح الدردشة العامة.', true); }
+    catch (e) { if (!loungeMsgs.length) toast(e instanceof CafeError ? e.message : 'مش عارفين نفتح الدردشة العامة.', true); }
     loungeLoading = false;
     paintLounge();
   }
@@ -525,11 +524,11 @@ export function createUI(backend, hooks) {
     if (t.length > 300) { toast('الرسالة أطول من 300 حرف.', true); return; }
     loungeInput.value = '';
     try { await backend.loungeSend(t); await loadLounge(); }
-    catch (e) { loungeInput.value = t; toast(e instanceof CafeError ? e.message : 'تعذّر إرسال الرسالة.', true); }
+    catch (e) { loungeInput.value = t; toast(e instanceof CafeError ? e.message : 'مش عارفين نبعت الرسالة.', true); }
   }
   async function deleteLounge(id) {
     try { await backend.loungeDelete(id); await loadLounge(); toast('اتحذفت الرسالة'); }
-    catch (e) { toast(e instanceof CafeError ? e.message : 'تعذّر الحذف.', true); }
+    catch (e) { toast(e instanceof CafeError ? e.message : 'مش عارفين نحذف.', true); }
   }
 
   // ---------- بطاقة العضوية (المرحلة 4) ----------
@@ -607,14 +606,14 @@ export function createUI(backend, hooks) {
     try {
       const c = drawCard(info);
       c.toBlob(blob => {
-        if (!blob) { toast('تعذّر تجهيز الصورة.', true); return; }
+        if (!blob) { toast('مش عارفين نجهّز الصورة.', true); return; }
         const url = URL.createObjectURL(blob);
         const a = h('a', { href: url, download: 'maqha-card.png' });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
         toast('نزلت البطاقة. لو مش لاقيها، اضغط مطولًا على الصورة واحفظها.');
       }, 'image/png');
-    } catch (e) { toast('تعذّر تجهيز الصورة.', true); console.error(e); }
+    } catch (e) { toast('مش عارفين نجهّز الصورة.', true); console.error(e); }
   }
 
   // محادثاتي (من النادل)
@@ -631,38 +630,38 @@ export function createUI(backend, hooks) {
     const x = [];
     if (r.answer && ['delivered', 'accepted', 'disputed', 'final', 'resolved', 'rejected'].includes(r.status)) x.push(h('div', { class: 'answer' }, h('b', {}, 'الإجابة: '), r.answer));
     if (r.status === 'open') x.push(h('button', { class: 'btn small ghost', onclick: () => act('cancelRequest', { id: r.id }, 'أُلغي الطلب ورجعت نقاطك') }, 'إلغاء الطلب'));
-    if (r.status === 'claimed') x.push(note('عضو يبحث عن إجابتك الآن.'));
+    if (r.status === 'claimed') x.push(note('فيه عضو أخد طلبك وبيجهّز الإجابة.'));
     if (r.status === 'delivered') {
-      x.push(note(`قرّر خلال ${CONFIG.DECISION_DAYS} أيام من ${fmt(r.deliveredAt)}، وإلا تُقبل تلقائيًا.`),
+      x.push(note(`قرّر خلال ${CONFIG.DECISION_DAYS} أيام من ${fmt(r.deliveredAt)}، وبعدها بتتقبل لوحدها.`),
         h('button', { class: 'btn small', onclick: () => act('acceptAnswer', { id: r.id }, 'قبلت الإجابة') }, 'قبول الإجابة'),
         actionBox('سبب الرفض (إلزامي)', 'رفض', t => act('rejectAnswer', { id: r.id, reason: t }, 'رُفضت الإجابة'), 'btn small danger'));
     }
     if (r.status === 'accepted') {
       const end = r.acceptedAt + CONFIG.DISPUTE_WINDOW_DAYS * DAY;
-      x.push(note(`النقاط محجوزة حتى ${fmt(end)}. لو الإجابة غلط، أبلغ قبل هذا الموعد.`), actionBox('لماذا الإجابة غلط؟', 'إبلاغ: الإجابة غلط', t => act('reportWrong', { id: r.id, reason: t }, 'فُتح نزاع'), 'btn small danger'));
+      x.push(note(`النقاط محجوزة لحد ${fmt(end)}. لو الإجابة غلط، بلّغني قبل الموعد ده.`), actionBox('لماذا الإجابة غلط؟', 'إبلاغ: الإجابة غلط', t => act('reportWrong', { id: r.id, reason: t }, 'فُتح نزاع'), 'btn small danger'));
     }
-    if (r.status === 'rejected') x.push(note('رفضت الإجابة. لمقدمها مهلة للاعتراض، وبعدها يُعاد فتح الطلب.'));
-    if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
+    if (r.status === 'rejected') x.push(note('رفضت الإجابة. لصاحبها مهلة يعترض، وبعدها الطلب يرجع مفتوح.'));
+    if (r.status === 'disputed') x.push(note('فيه نزاع. النقاط متجمّدة لحد ما رئيس المجلس يقرر.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
-    if (r.status === 'final') x.push(note('نهائي. انتقلت النقاط لمقدم الإجابة.'));
+    if (r.status === 'final') x.push(note('خلاص، النقاط راحت لمقدّم الإجابة.'));
     x.push(mediaBtn(r));
     const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
   }
   const rulingText = g => g.outcome === 'solver' ? `حُكم لمقدم الإجابة: حصل على ${g.net} نقطة وخُصم ${g.fee} للموقع.` : g.outcome === 'requester' ? 'حُكم لصاحب الطلب: رجعت له كل النقاط.' : `قرار بالتقسيم: لمقدم الإجابة ${g.net} (خُصم ${g.fee} للموقع)، ولصاحب الطلب ${g.back}.`;
-  const meetingLine = r => r.meeting ? note(`موعد الاجتماع: ${fmt(r.meeting.at)} — يحضره صاحب الطلب ومقدم الإجابة ورئيس المجلس.`) : note('بانتظار تحديد موعد الاجتماع.');
+  const meetingLine = r => r.meeting ? note(`موعد الاجتماع: ${fmt(r.meeting.at)} — بيحضره صاحب الطلب ومقدّم الإجابة ورئيس المجلس.`) : note('مستنيين تحديد موعد الاجتماع.');
   function taskCard(r) {
     const x = [];
     if (r.status === 'claimed') x.push(actionBox('اكتب الإجابة هنا', 'تسليم الإجابة عبر النادل', t => act('deliverAnswer', { id: r.id, text: t }, 'سُلّمت الإجابة'), 'btn small'),
       h('button', { class: 'btn small ghost', onclick: () => act('releaseClaim', { id: r.id }, 'تخلّيت عن الطلب') }, 'التخلي عن الطلب'));
-    if (r.status === 'delivered') x.push(h('div', { class: 'answer' }, h('b', {}, 'إجابتك: '), r.answer), note('بانتظار قرار صاحب الطلب.'));
-    if (r.status === 'accepted') x.push(h('div', { class: 'answer' }, r.answer), note(`قُبلت. تُصرف النقاط بعد ${fmt(r.acceptedAt + CONFIG.DISPUTE_WINDOW_DAYS * DAY)} ما لم يُبلَّغ بخطأ.`));
+    if (r.status === 'delivered') x.push(h('div', { class: 'answer' }, h('b', {}, 'إجابتك: '), r.answer), note('مستنية قرار صاحب الطلب.'));
+    if (r.status === 'accepted') x.push(h('div', { class: 'answer' }, r.answer), note(`قبلت. النقاط بتتصرف بعد ${fmt(r.acceptedAt + CONFIG.DISPUTE_WINDOW_DAYS * DAY)} إلا لو بلّغت إن فيها غلط.`));
     if (r.status === 'rejected') x.push(h('div', { class: 'answer' }, h('b', {}, 'سبب الرفض: '), r.rejectReason),
       h('button', { class: 'btn small ghost', onclick: () => act('acceptRejection', { id: r.id }, 'أُعيد فتح الطلب') }, 'أقبل الرفض'),
       actionBox('لماذا تعترض؟', 'اعتراض (يذهب لرئيس المجلس)', t => act('objectToRejection', { id: r.id, reason: t }, 'فُتح نزاع'), 'btn small danger'));
-    if (r.status === 'disputed') x.push(note('نزاع قائم. النقاط مجمّدة حتى قرار رئيس المجلس.'), meetingLine(r));
+    if (r.status === 'disputed') x.push(note('فيه نزاع. النقاط متجمّدة لحد ما رئيس المجلس يقرر.'), meetingLine(r));
     if (r.status === 'resolved' && r.ruling) x.push(note(rulingText(r.ruling)));
-    if (r.status === 'final') x.push(note('نهائي. استلمت النقاط.'));
+    if (r.status === 'final') x.push(note('خلاص، النقاط وصلتلك.'));
     x.push(mediaBtn(r));
     const cb = chatBtn(r); if (cb) x.push(cb);
     return card(r, ...x);
@@ -762,7 +761,7 @@ export function createUI(backend, hooks) {
               } }, 'خلصتها')));
     };
     const body = { order: () => orderTab(), board: () => {
-        if (!v.board.length) return [dailyCard(), note('لا توجد طلبات مفتوحة الآن.')].filter(Boolean);
+        if (!v.board.length) return [dailyCard(), note('مفيش طلبات مفتوحة دلوقتي.')].filter(Boolean);
         const claim = r => h('button', { class: 'btn small', onclick: () => act('claimRequest', { id: r.id }, 'أخذت الطلب — تجده في «مهامي»') }, 'أخذ الطلب');
         const top = dailyTask(v.board);
         const rest = v.board.filter(r => !top || r.id !== top.id);
@@ -778,7 +777,7 @@ export function createUI(backend, hooks) {
           ...rest.map(r => card(r, claim(r))),
         );
       },
-      mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لم تطلب شيئًا بعد.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لم تأخذ أي مهمة بعد. افتح «لوحة المهام».')],
+      mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لسه ما طلبتش حاجة.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لسه ما خدتش مهمة. افتح «لوحة المهام» وخد واحدة.')],
       wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), bets: () => betsTab(), mission: () => missionTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
@@ -1268,7 +1267,7 @@ export function createUI(backend, hooks) {
         const files = [...e.target.files].slice(0, Math.max(0, room));
         for (const f of files) {
           try { const img = await compressImage(f); pendingMedia.images.push(img); }
-          catch (err) { toast(err && err.message ? err.message : 'تعذّر تجهيز الصورة.', true); }
+          catch (err) { toast(err && err.message ? err.message : 'مش عارفين نجهّز الصورة.', true); }
         }
         if (e.target.files.length > files.length) toast(`أقصى عدد صور ${MEDIA.MAX_IMAGES}.`, true);
         e.target.value = ''; render();
@@ -1286,7 +1285,7 @@ export function createUI(backend, hooks) {
     ].filter(Boolean);
 
     return h('div', { class: 'form' }, h('label', {}, 'طلبك للنادل'), text, h('label', {}, `السعر بالنقاط (رصيدك ${backend.points()})`), priceRow,
-      note(`تُحجز النقاط فور النشر، وتُصرف كاملة لمقدم الإجابة بعد قبولك وانتهاء مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام — من غير أي خصم.`),
+      note(`بنحجز النقاط أول ما تنشر، وبتوصل كاملة لمقدّم الإجابة بعد ما تقبل وتعدّي مهلة ${CONFIG.DISPUTE_WINDOW_DAYS} أيام.`),
       h('label', {}, 'لو المعلومة صورة أو تسجيل، ارفقها هنا (اختياري)'),
       h('div', { class: 'rulerow' }, imgBtn, recBtn, picker),
       chips.length ? h('div', { class: 'chips' }, ...chips) : null,
@@ -1305,7 +1304,7 @@ export function createUI(backend, hooks) {
   }
   function walletTab(v) {
     const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم' };
-    return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('النقاط بلا قيمة نقدية.'),
+    return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('النقاط دي مش فلوس.'),
       ...(v.ledger.length ? v.ledger.map(e => h('div', { class: 'row' }, h('span', {}, names[e.reason] || e.reason), h('b', { class: e.to === backend.userId ? 'plus' : 'minus' }, (e.to === backend.userId ? '+' : '−') + e.amount), h('span', { class: 'meta' }, fmt(e.at)))) : [])];
   }
   // نفس قاعدة الخادم: 8 أحرف على الأقل + حرف + رقم
@@ -1317,7 +1316,7 @@ export function createUI(backend, hooks) {
     const nw = pwField('كلمة المرور الجديدة (8 أحرف على الأقل، فيها حرف ورقم)', 'new-password');
     const nw2 = pwField('اكتبها مرة تانية', 'new-password');
     return [
-      note('تغيير كلمة المرور من هنا ما بيحتاجش إيميل: اكتب كلمتك الحالية والجديدة.'),
+      note('اكتب كلمتك الحالية والجديدة.'),
       h('div', { class: 'form' },
         h('label', {}, 'كلمة المرور الحالية'), cur,
         h('label', {}, 'كلمة المرور الجديدة'), nw,
@@ -1328,7 +1327,7 @@ export function createUI(backend, hooks) {
           const ok = await run(() => backend.changePassword(cur.value, nw.value), 'اتغيرت كلمة المرور. استخدمها في الدخول من الآن.');
           if (ok) render();
         } }, 'غيّر كلمة المرور')),
-      note('نسيت كلمتك الحالية؟ رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، ويبعتها لك بنفسه.')];
+      note('نسيتها؟ رئيس المجلس يعملك واحدة جديدة ويبعتهالك.')];
   }
 
   // ===== المهمة السرية: كمال بيسلّمها، العضو بيقول خلّصها، وكمال بيراجع =====
@@ -1522,7 +1521,7 @@ export function createUI(backend, hooks) {
               h('div', {}, 'الاسم الحقيقي: ' + idView.realName),
               h('div', {}, 'التليفون: ' + idView.phone),
               h('div', {}, 'البريد: ' + idView.email),
-              note('القراءة دي اتسجلت في سجل التدقيق دلوقتي.'))
+              note('القراءة دي اتسجلت في السجل دلوقتي.'))
           : note('مالوش هوية محفوظة — عضو قديم، لسه ما كمّلهاش من عنده.')));
       }
     }
@@ -1553,7 +1552,7 @@ export function createUI(backend, hooks) {
             if (ok) { dailyForm = { day: '', text: '', points: 5 }; render(); }
           } }, 'احفظ')));
       const rows = (dailyUp.tasks || []);
-      if (!rows.length) out.push(note('مفيش مهام مكتوبة الأيام الجاية.'));
+      if (!rows.length) out.push(note('مفيش مهام مكتوبة للأيام الجاية.'));
       for (const t of rows) {
         out.push(h('div', { class: 'row' },
           h('span', {}, t.day),
@@ -1566,13 +1565,13 @@ export function createUI(backend, hooks) {
     for (const i of v.invites.slice(0, 8)) out.push(h('div', { class: 'row' }, h('code', {}, i.code), h('span', { class: 'meta' }, i.usedBy ? 'مستخدم' : 'متاح'), i.usedBy ? null : h('button', { class: 'btn small ghost', onclick: () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}?invite=${i.code}`).then(() => toast('نُسخ الرابط')) }, 'نسخ')));
     // أعضاء المقهى: رئيس المجلس يعمل كلمة مرور جديدة ويبعتها للعضو بنفسه
     out.push(h('h3', {}, 'أعضاء المقهى'),
-      note('أي كلمة مرور بتغيّرها هنا محتاجة كلمة مرورك إنت، وبتتسجل في سجل التدقيق.'));
+      note('أي تغيير هنا محتاج كلمتك الحالية، وبيتسجل في السجل.'));
     // ملاحظة: membersList دالة RPC (مش مصفوفة)، فالقائمة المحمّلة بتتخزن في members
     if (!Array.isArray(backend.members)) {
       out.push(note('لحظة…'));
       Promise.resolve().then(() => run(async () => { await backend.loadMembers(); render(); }));
     } else if (!backend.members.length) {
-      out.push(note('لا يوجد أعضاء غيرك.'));
+      out.push(note('مفيش أعضاء تانيين غيرك.'));
     } else {
       for (const m of backend.members) {
         // صف رئيس المجلس نفسه: مفيش تعطيل ومفيش حذف — ما يقفلش نفسه برّه
@@ -1607,7 +1606,7 @@ export function createUI(backend, hooks) {
           h('button', { class: 'btn small ghost', onclick: () => { backend.lastPassword = null; render(); } }, 'إخفاء'))));
     }
     out.push(h('h3', {}, `النزاعات (${v.disputes.length})`));
-    if (!v.disputes.length) out.push(note('لا توجد نزاعات.'));
+    if (!v.disputes.length) out.push(note('مفيش نزاعات.'));
     for (const r of v.disputes) {
       const when = h('input', { type: 'datetime-local' }), share = h('input', { type: 'number', min: 1, placeholder: 'حصة المجيب', inputmode: 'numeric' });
       out.push(card(r,

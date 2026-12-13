@@ -75,7 +75,7 @@ export class LocalBackend {
   async signIn({ name, password }) {
     const u = Object.values(this.state.users).find(x => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
     const a = u && this.data.auth[u.id];
-    if (!a || a.hash !== await hash(a.salt, String(password || ''))) throw new D.CafeError('BAD_LOGIN', 'الاسم أو كلمة المرور غير صحيحة.');
+    if (!a || a.hash !== await hash(a.salt, String(password || ''))) throw new D.CafeError('BAD_LOGIN', 'الاسم أو كلمة المرور غلط.');
     this.userId = this.data.session = u.id; this._save(); this._emit(); return u;
   }
   signOut() { this.userId = this.data.session = null; this._save(); this._emit(); }
@@ -102,7 +102,7 @@ export class LocalBackend {
   }
   _chatParty(id) {
     const r = this.state.requests[id];
-    if (!r) throw new D.CafeError('NO_REQUEST', 'الطلب غير موجود.');
+    if (!r) throw new D.CafeError('NO_REQUEST', 'الطلب مش موجود.');
     if (r.requesterId !== this.userId && r.claimedBy !== this.userId) throw new D.CafeError('FORBIDDEN', 'الدردشة دي مش لك.');
     return r;
   }
@@ -150,13 +150,13 @@ export class LocalBackend {
     return { id: m.id, body, at: m.at, mine: true };
   }
   async loungeDelete(id) {
-    if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'حذف الرسائل لرئيس المجلس فقط.');
+    if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'حذف الرسائل لرئيس المجلس بس.');
     this.data.lounge = (this.data.lounge || []).filter(m => m.id !== id); this._save();
   }
 
   // تنفيذ إجراء من domain.js باسم المستخدم الحالي
   act(name, args = {}) {
-    if (!this.userId) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    if (!this.userId) throw new D.CafeError('NO_SESSION', 'سجّل دخولك الأول.');
     this._tick();
     const r = D[name](this.state, this.userId, args, this.now());
     this._save(); this._emit(); return r;
@@ -181,7 +181,7 @@ export class LocalBackend {
   }
   async changePassword(current, next) {
     const u = this.me();
-    if (!u) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    if (!u) throw new D.CafeError('NO_SESSION', 'سجّل دخولك الأول.');
     const pw = String(next || '');
     if (!strongPassword(pw)) throw new D.CafeError('WEAK_PASSWORD', PASSWORD_MSG);
     const a = this.data.auth[u.id];
@@ -196,9 +196,9 @@ export class LocalBackend {
   async mediaFor() { return []; }
 
   async resetMemberPassword(id, currentPassword) {
-    if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'هذا الإجراء لرئيس المجلس فقط.');
+    if (!this.isChair()) throw new D.CafeError('NOT_CHAIR', 'الإجراء ده لرئيس المجلس بس.');
     const u = this.state.users[id];
-    if (!u) throw new D.CafeError('NO_USER', 'العضو غير موجود.');
+    if (!u) throw new D.CafeError('NO_USER', 'العضو مش موجود.');
     const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     let pw = '';
     for (let i = 0; i < 10; i++) pw += alpha[Math.floor(Math.random() * alpha.length)];
@@ -352,14 +352,14 @@ export class SupabaseBackend {
         try {
           await this.client.rpc('cafe_register', { p_name: this.pending.name, p_invite: this.pending.invite, p_pseudonym: this.pending.pseudonym });
           this._clearPending();
-        } catch (e) { this.pendingError = e; console.error('تعذّر إكمال التسجيل', e); }
+        } catch (e) { this.pendingError = e; console.error('مش قادرين نكمّل التسجيل', e); }
       }
       if (this.client.session) await this.refresh();
       else {
         const st = await this.client.rpc('cafe_public_stats', {}, { anon: true });
         this._members = st?.members ?? 0;
       }
-    } catch (e) { console.error('تعذّر تحميل الجلسة', e); }
+    } catch (e) { console.error('مش قادرين نحمّل الجلسة', e); }
     this._startPolling();
     this._emit();
     return this;
@@ -425,7 +425,7 @@ export class SupabaseBackend {
     const st = await this.client.rpc('cafe_invite_status', { p_code: invite }, { anon: true });
     if (!st || !st.valid) {
       throw new D.CafeError(st?.reason || 'BAD_INVITE',
-        st?.reason === 'INVITE_USED' ? 'رابط الدعوة استُخدم من قبل.' : 'رابط الدعوة غير صالح.');
+        st?.reason === 'INVITE_USED' ? 'رمز الدعوة اتستخدم قبل كده.' : 'رمز الدعوة غلط.');
     }
     const res = await this.client.signUp(mail, pw, { redirectTo: this.redirectTo });
     // نحتفظ بالاسم والدعوة حتى لو احتاج الحساب تأكيد بريد: يكمل التسجيل بعد فتح اللينك
@@ -450,13 +450,13 @@ export class SupabaseBackend {
     try {
       await this.client.signInWithPassword(mail, String(password || ''));
     } catch (e) {
-      let msg = 'البريد أو كلمة المرور غير صحيحة.';
+      let msg = 'البريد أو كلمة المرور غلط.';
       try {
         const r = await this.client.rpc('cafe_login_failed', { p_email: mail }, { anon: true });
         if (r && typeof r.remaining === 'number' && r.remaining <= 2) {
           msg = r.remaining > 0
-            ? `البريد أو كلمة المرور غير صحيحة. فاضل ${r.remaining} محاولة قبل ما الحساب يتقفل 15 دقيقة.`
-            : 'البريد أو كلمة المرور غير صحيحة. الحساب اتقفل 15 دقيقة.';
+            ? `البريد أو كلمة المرور غلط. فاضل ${r.remaining} محاولة قبل ما الحساب يتقفل 15 دقيقة.`
+            : 'البريد أو كلمة المرور غلط. الحساب مقفول 15 دقيقة.';
         }
       } catch { /* لو العدّ فشل، الرسالة الافتراضية */ }
       throw new D.CafeError('BAD_LOGIN', msg);
@@ -488,9 +488,9 @@ export class SupabaseBackend {
     const m = String((e && (e.message || e.error_description || e.detail)) || '');
     if (/rate limit|too many|429|over_email_send_rate_limit|email.*limit|smtp/i.test(m)) {
       return new D.CafeError('EMAIL_LIMIT',
-        'إرسال الإيميلات متوقف مؤقتًا (حد الخطة المجانية). مش مشكلة في حسابك: رئيس المجلس يقدر يعملك كلمة مرور جديدة من لوحة الإدارة، أو جرّب تاني بعد شوية.');
+        'إرسال الإيميلات واقف دلوقتي. المشكلة مش في حسابك: رئيس المجلس يعملك كلمة مرور جديدة، أو جرّب تاني بعد شوية.');
     }
-    return e instanceof D.CafeError ? e : new D.CafeError('EMAIL_FAIL', 'تعذّر إرسال الإيميل دلوقتي. جرّب تاني، أو اطلب من رئيس المجلس كلمة مرور جديدة.');
+    return e instanceof D.CafeError ? e : new D.CafeError('EMAIL_FAIL', 'مش قادرين نبعت الإيميل دلوقتي. جرّب تاني، أو اطلب من رئيس المجلس كلمة مرور جديدة.');
   }
 
   async requestPasswordReset(email) {
@@ -536,9 +536,9 @@ export class SupabaseBackend {
   }
 
   async act(name, args = {}) {
-    if (!this.client.session) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    if (!this.client.session) throw new D.CafeError('NO_SESSION', 'سجّل دخولك الأول.');
     const entry = ACTIONS[name];
-    if (!entry) throw new D.CafeError('NO_ACTION', 'إجراء غير معروف.');
+    if (!entry) throw new D.CafeError('NO_ACTION', 'إجراء مش معروف.');
     const [fn, map] = entry;
     const out = await this.client.rpc(fn, map(args));
     await this.refresh();
@@ -556,7 +556,7 @@ export class SupabaseBackend {
   // والخطأ بيطلع للواجهة بالعربي، والطلب نفسه بيكون اتنشر خلاص.
   async attachMedia(requestId, images = [], voice = null) {
     const me = this.me();
-    if (!me) throw new D.CafeError('NO_SESSION', 'سجّل الدخول أولًا.');
+    if (!me) throw new D.CafeError('NO_SESSION', 'سجّل دخولك الأول.');
     const made = [];
     const stamp = Date.now().toString(36);
     let i = 0;
