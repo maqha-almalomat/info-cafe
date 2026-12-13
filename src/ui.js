@@ -382,6 +382,7 @@ export function createUI(backend, hooks) {
       loungeTimer = setInterval(loadLounge, 6000);
       return;
     }
+    if (id === 'qa') { loadQa(); return; }
     if (id === 'private') { privOpenId = privOpenNext; privOpenNext = null; render(); loadPrivate(); privTimer = setInterval(() => loadPrivate(true), 8000); return; }
     render();
   }
@@ -722,7 +723,7 @@ export function createUI(backend, hooks) {
     saveSeen();
   }
 
-  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['mission', '🔒 مهمتي'], ['bets', '⚖️ الرهانات'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
+  const TABS = [['order', 'طلب جديد'], ['intro', '📖 النادل يشرح'], ['board', 'لوحة المهام'], ['qa', '❓ الأسئلة'], ['mine', 'طلباتي'], ['tasks', 'مهامي'], ['chats', '💬 الدردشة'], ['rank', '🏆 الإنجاز'], ['lounge', '🗣️ الدردشة العامة'], ['private', '🔒 دردشة خاصة'], ['card', '🪪 بطاقتي'], ['mission', '🔒 مهمتي'], ['bets', '⚖️ الرهانات'], ['identity', '🔐 الهوية'], ['pass', '🔑 كلمة المرور'], ['wallet', 'رصيدي']];
   function render() {
     if (el.sheet.hidden || !backend.me()) return;
     if (chat) return renderChat();
@@ -780,7 +781,7 @@ export function createUI(backend, hooks) {
         );
       },
       mine: () => v.mine.length ? list(...v.mine.map(mineCard)) : [note('لسه ما طلبتش حاجة.')], tasks: () => v.tasks.length ? list(...v.tasks.map(taskCard)) : [note('لسه ما خدتش مهمة. افتح «لوحة المهام» وخد واحدة.')],
-      wallet: () => walletTab(v), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), bets: () => betsTab(), mission: () => missionTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
+      wallet: () => walletTab(v), qa: () => qaTab(), chats: () => chatsTab(), rank: () => rankTab(), lounge: () => [loungeView()], private: () => privateTab(), card: () => cardTab(), identity: () => identityTab(), bets: () => betsTab(), mission: () => missionTab(), intro: () => [introTab()], pass: () => passwordTab(), admin: () => adminTab(v) }[tab]();
     const onb = (tab === 'order' || tab === 'board') ? onboarding() : null;
     el.body.replaceChildren(...[onb, body].flat().filter(x => x !== null && x !== undefined));
     applyFilter();   // لو فيه كلمة بحث مكتوبة، تفضل شغالة بعد أي تحديث للشاشة
@@ -821,6 +822,136 @@ export function createUI(backend, hooks) {
   let waiterStep = -1;
   let wBubble = null, bubBody = null, bubRow = null, bubWho = null;
   let greetName = '';   // آخر اسم ظهر في الترحيب — بنعيد الرسم لو الاسم المستعار وصل بعد كده
+
+  // ===== الأسئلة والجوائز: ست مهام بتتحسب في الداتابيز مش في المتصفح =====
+  let qaData = null, qaWeek = null, qaErr = null, qaAskDraft = '', qaWeeklyDraft = '';
+
+  async function loadQa() {
+    render();
+    try {
+      const [ls, wk] = await Promise.all([backend.qaList(), backend.qaWeekly()]);
+      qaData = Array.isArray(ls) ? ls : [];
+      qaWeek = wk || {};
+      qaErr = null;
+    } catch (e) {
+      qaErr = e instanceof CafeError ? e.message : 'مش عارفين نحمّل الأسئلة. جرّب تاني.';
+      qaData = null;
+    }
+    render();
+  }
+
+  // شريط تحدي الأسبوع على شاشة المقهى: الفايز اسمه ظاهر للكل
+  async function refreshWeekly() {
+    const chip = document.getElementById('weekly');
+    if (!chip) return;
+    if (!backend.me()) { chip.hidden = true; return; }
+    let wk = null;
+    try { wk = await backend.qaWeekly(); } catch { wk = null; }
+    qaWeek = wk || qaWeek;
+    const open = wk && wk.open, last = wk && wk.last;
+    if (!open && !last) { chip.hidden = true; return; }
+    chip.hidden = false;
+    const t = open ? String(open.text || '') : '';
+    chip.textContent = open
+      ? `🏆 تحدي الأسبوع (+${open.points}): ${t.length > 46 ? t.slice(0, 46) + '…' : t}`
+      : `🏆 تحدي الأسبوع: آخر فايز ${last.winner}`;
+  }
+  document.addEventListener('click', e => {
+    const chip = e.target.closest && e.target.closest('#weekly');
+    if (!chip) return;
+    api.open('qa');
+  });
+
+  const safeUrl = u => (/^https?:\/\/[^\s]+$/i.test(String(u || '')) ? String(u) : null);
+
+  function qaAnswerRow(q, a) {
+    const accept = q.mine && !q.acceptedAnswerId
+      ? h('button', { class: 'btn small', onclick: async () => {
+          const ok = await run(() => backend.qaAccept(a.id), 'اخترت الإجابة المقبولة');
+          if (ok) { loadQa(); refreshWeekly(); }
+        } }, 'دي أفضل إجابة')
+      : null;
+    const pick = backend.isChair() && q.weekly && !q.acceptedAnswerId
+      ? h('button', { class: 'btn small gold', onclick: async () => {
+          const ok = await run(() => backend.qaWeeklyPick(a.id), 'اتعلن الفايز');
+          if (ok) { loadQa(); refreshWeekly(); }
+        } }, 'اختار الفايز')
+      : null;
+    const src = safeUrl(a.source);
+    return h('div', { class: 'qa-a' + (a.accepted ? ' ok' : '') },
+      h('div', { class: 'qa-meta' },
+        h('b', {}, a.author),
+        a.accepted ? h('i', { class: 'qa-chip ok' }, 'مقبولة ✓') : null,
+        a.correction ? h('i', { class: 'qa-chip' }, 'تصحيح بمصدر') : null,
+        h('i', { class: 'qa-chip soft' }, a.words + ' كلمة')),
+      h('p', { class: 'qa-body' }, a.body),
+      src ? h('a', { class: 'qa-src', href: src, target: '_blank', rel: 'noopener noreferrer' }, 'المصدر ↗') : null,
+      accept || pick ? h('div', { class: 'rulerow' }, accept, pick) : null);
+  }
+
+  function qaQuestionCard(q) {
+    const mineAnswer = (q.answers || []).some(a => a.mine);
+    const canAnswer = !q.mine && !mineAnswer && !q.acceptedAnswerId;
+    let form = null;
+    if (canAnswer) {
+      const ta = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'اكتب إجابتك…' });
+      const src = h('input', { placeholder: 'رابط مصدر (لو بتصحح معلومة، المصدر إلزامي عمليًا)' });
+      const cnt = h('span', { class: 'meta' }, 'الكلمات: 0 — لازم ٢٠ على الأقل');
+      ta.addEventListener('input', () => {
+        const n = ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0;
+        cnt.textContent = n < 20 ? `الكلمات: ${n} — ناقص ${20 - n}` : `الكلمات: ${n} ✓`;
+      });
+      form = h('div', { class: 'qa-form' }, ta, src,
+        h('div', { class: 'daily-row' }, cnt,
+          h('button', { class: 'btn small', onclick: async () => {
+            const ok = await run(() => backend.qaAnswer(q.id, ta.value, src.value), 'إجابتك اتنشرت');
+            if (ok) loadQa();
+          } }, 'جاوب')));
+    }
+    return h('div', { class: 'card qa-q', 'data-search': q.text },
+      h('div', { class: 'qa-meta' },
+        h('b', {}, q.weekly ? '🏆 تحدي الأسبوع' : '❓ سؤال'),
+        h('span', { class: 'meta' }, `${q.author} • ${q.answersCount} إجابة`),
+        q.mine ? h('i', { class: 'qa-chip soft' }, 'سؤالك') : null),
+      h('p', { class: 'txt' }, q.text),
+      ...(q.answers || []).map(a => qaAnswerRow(q, a)),
+      q.mine && !q.acceptedAnswerId && (q.answers || []).length ? note('اختار أفضل إجابة من اللي فوق.') : null,
+      q.acceptedAnswerId ? note('السؤال اتقفل — الإجابة المقبولة فوق.') : null,
+      form);
+  }
+
+  function qaTab() {
+    if (qaErr) return [note(qaErr), h('button', { class: 'btn small', onclick: () => { qaErr = null; loadQa(); } }, 'جرّب تاني')];
+    if (qaData === null) return [note('لحظة…')];
+    const out = [];
+    const wk = qaWeek || {};
+    out.push(h('div', { class: 'daily' },
+      h('div', { class: 'daily-tag' }, '🏆 تحدي الأسبوع'),
+      wk.open
+        ? h('p', { class: 'txt' }, wk.open.text)
+        : note('مفيش تحدي مفتوح الأسبوع ده.'),
+      wk.open ? h('div', { class: 'daily-row' },
+        h('span', { class: 'price' }, `+${wk.open.points} نقطة للفايز`),
+        h('span', { class: 'meta' }, `${wk.open.answersCount} إجابة`)) : null,
+      wk.last ? h('p', { class: 'meta' }, `آخر فايز: ${wk.last.winner}`) : null));
+    if (backend.isChair() && !wk.open) {
+      const w = h('textarea', { rows: 2, maxlength: 400, placeholder: 'سؤال التحدي الأسبوعي…' }, qaWeeklyDraft);
+      out.push(h('div', { class: 'qa-form' }, w, h('button', { class: 'btn small', onclick: async () => {
+        const ok = await run(() => backend.qaWeeklyOpen(w.value), 'التحدي اتفتح');
+        if (ok) { qaWeeklyDraft = ''; loadQa(); refreshWeekly(); }
+      } }, 'افتح تحدي الأسبوع')));
+    }
+    const ask = h('textarea', { rows: 2, maxlength: 400, placeholder: 'اكتب سؤالك هنا…' }, qaAskDraft);
+    out.push(h('div', { class: 'qa-form' }, ask, h('button', { class: 'btn small', onclick: async () => {
+      const ok = await run(() => backend.qaAsk(ask.value), 'السؤال اتنشر');
+      if (ok) { qaAskDraft = ''; loadQa(); }
+    } }, 'انشر السؤال')));
+    out.push(h('h3', {}, `الأسئلة (${qaData.length})`));
+    if (!qaData.length) out.push(note('لسه مفيش أسئلة. أول سؤال بياخد نقاط مضاعفة على أول إجابة.'));
+    for (const q of qaData) out.push(qaQuestionCard(q));
+    out.push(h('p', { class: 'meta' }, 'النقاط بتتحسب لوحدها: أول إجابة على سؤال جديد ضعف النقاط، أفضل إجابة نقاط كبيرة، تصحيح بمصدر أعلى نقاط في المكان، وسؤال وصل ٣ إجابات بياخد صاحبه نقاط. إجابة أقل من ٢٠ كلمة ملهاش نقاط، والواحد ما يجاوبش مرتين على نفس السؤال.'));
+    return out;
+  }
 
   // ===== مهمة اليوم على شاشة المقهى =====
   let dailyState = null, dailyUp = null, dailyForm = { day: '', text: '', points: 5 };
@@ -1307,7 +1438,7 @@ export function createUI(backend, hooks) {
       } }, 'ارسل الطلب'));
   }
   function walletTab(v) {
-    const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم', penalty: 'غرامة مهمة' };
+    const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم', penalty: 'غرامة مهمة', answer: 'نقاط إجابة', accepted: 'أفضل إجابة', correction: 'تصحيح بمصدر', weekly: 'تحدي الأسبوع', three_answers: 'سؤال وصل ٣ إجابات', invite: 'دعوة ناجحة' };
     const bal = backend.points();
     return [h('div', { class: 'big' }, `${bal} نقطة`),
       bal < 0 ? note(`رصيدك بالسالب: عليك ${Math.abs(bal)} نقطة. أي نقاط تيجيك بتتخصم منها لحد ما تتسدد.`) : null,
@@ -1824,6 +1955,7 @@ export function createUI(backend, hooks) {
   let authShown = false, recoveryShown = false;
   backend.subscribe(() => {
     refreshDaily();
+    refreshWeekly();
     if (!backend.me()) {
       el.auth.hidden = false; el.sheet.hidden = true;
       // لينك استعادة كلمة المرور يصل بعد أول رسم للشاشة، فلازم نعرض شاشة كلمة المرور الجديدة

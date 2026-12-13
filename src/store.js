@@ -630,6 +630,14 @@ export class SupabaseBackend {
   async dailySet(text, points) { return await this.client.rpc('cafe_daily_set', { p_text: text, p_points: Number(points) }); }
   async dailySetDay(day, text, points) { return await this.client.rpc('cafe_daily_set_day', { p_day: day, p_text: text, p_points: Number(points) }); }
   async dailyUpcoming() { return await this.client.rpc('cafe_daily_upcoming'); }
+  // الأسئلة والجوائز
+  async qaList() { return await this.client.rpc('cafe_qa_list', { p_limit: 30 }); }
+  async qaWeekly() { return await this.client.rpc('cafe_qa_weekly'); }
+  async qaAsk(text) { return await this.client.rpc('cafe_qa_ask', { p_text: text }); }
+  async qaAnswer(qid, body, source) { const r = await this.client.rpc('cafe_qa_answer', { p_question: qid, p_body: body, p_source: source || null }); await this.refresh(); return r; }
+  async qaAccept(aid) { const r = await this.client.rpc('cafe_qa_accept', { p_answer: aid }); await this.refresh(); return r; }
+  async qaWeeklyOpen(text) { return await this.client.rpc('cafe_qa_weekly_open', { p_text: text }); }
+  async qaWeeklyPick(aid) { const r = await this.client.rpc('cafe_qa_weekly_pick', { p_answer: aid }); await this.refresh(); return r; }
 
   // العضو يغيّر كلمته بنفسه: الخادم يتأكد من الحالية ويشفّر الجديدة
   async changePassword(current, next) {

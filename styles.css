@@ -240,3 +240,21 @@ body.sheet-open #use { display: none !important; }
 /* مهمة اليوم على شاشة المقهى: شريحة صغيرة تحت الشريط العلوي، بتختفي لما تخلص */
 .dailychip{position:absolute;top:calc(52px + env(safe-area-inset-top));inset-inline-start:8px;max-width:min(78vw,420px);white-space:normal;display:block;line-height:1.45;pointer-events:auto;text-align:start;border-radius:18px}
 .dailychip.done{color:var(--gold);opacity:.9}
+/* عمود شرائح الصفحة الرئيسية: مهمة اليوم فوق، تحدي الأسبوع تحتها — ما يتزاحموش */
+.homecol{position:absolute;top:calc(52px + env(safe-area-inset-top));inset-inline-start:8px;display:flex;flex-direction:column;gap:8px;max-width:min(78vw,420px);pointer-events:none;z-index:4}
+.homecol .dailychip{position:static;top:auto;inset-inline-start:auto;max-width:none;pointer-events:auto}
+.weeklychip{border-color:rgba(255,207,138,.55)}
+body.sheet-open #homecol{display:none !important}
+
+/* الأسئلة والجوائز */
+.qa-form{display:grid;gap:8px;margin-bottom:14px}
+.qa-form textarea,.qa-form input{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(255,255,255,.04);color:inherit;font:inherit;width:100%}
+.qa-q{gap:10px}
+.qa-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.85rem;color:#ffdcae}
+.qa-body{margin:0;font-size:.95rem;line-height:1.8;white-space:pre-wrap}
+.qa-a{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:6px;background:rgba(255,255,255,.02)}
+.qa-a.ok{border-color:rgba(120,220,150,.55);background:rgba(120,220,150,.08)}
+.qa-src{color:var(--gold);font-size:.85rem;word-break:break-all}
+.qa-chip{font-style:normal;font-size:.75rem;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.qa-chip.ok{color:#9fe6b3;border-color:rgba(120,220,150,.55)}
+.qa-chip.soft{opacity:.8}
