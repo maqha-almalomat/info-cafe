@@ -1304,8 +1304,11 @@ export function createUI(backend, hooks) {
       } }, 'ارسل الطلب'));
   }
   function walletTab(v) {
-    const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم' };
-    return [h('div', { class: 'big' }, `${backend.points()} نقطة`), note('النقاط دي مش فلوس.'),
+    const names = { grant: 'رصيد ابتدائي', hold: 'حجز لطلب', refund: 'استرداد', payout: 'مستحقات مهمة', fee: 'رسوم', penalty: 'غرامة مهمة' };
+    const bal = backend.points();
+    return [h('div', { class: 'big' }, `${bal} نقطة`),
+      bal < 0 ? note(`رصيدك بالسالب: عليك ${Math.abs(bal)} نقطة. أي نقاط تيجيك بتتخصم منها لحد ما تتسدد.`) : null,
+      note('النقاط دي مش فلوس.'),
       ...(v.ledger.length ? v.ledger.map(e => h('div', { class: 'row' }, h('span', {}, names[e.reason] || e.reason), h('b', { class: e.to === backend.userId ? 'plus' : 'minus' }, (e.to === backend.userId ? '+' : '−') + e.amount), h('span', { class: 'meta' }, fmt(e.at)))) : [])];
   }
   // نفس قاعدة الخادم: 8 أحرف على الأقل + حرف + رقم
@@ -1346,6 +1349,7 @@ export function createUI(backend, hooks) {
     cancelled_short: 'اتلغت',
     disputed: 'شكوى مفتوحة',
     refunded: 'اترجعت',
+    expired: 'خلصت المدة',
   };
   const SECRET_MIN = 50;
   const fmtLeft = ms => {
@@ -1354,11 +1358,12 @@ export function createUI(backend, hooks) {
     if (h > 0) return `${h} ساعة و${m} دقيقة`;
     return `${Math.max(1, m)} دقيقة`;
   };
+  const penOf = m => Math.floor(Number(m.price || 0) * Number(m.penaltyPercent == null ? 30 : m.penaltyPercent) / 100);
   const deadlineLine = m => m.deadlineAt
     ? `المدة: لحد ${fmt(m.deadlineAt)}` + (Date.now() > m.deadlineAt ? ' — خلصت' : ` — فاضل ${fmtLeft(m.deadlineAt - Date.now())}`)
     : 'من غير مدة';
   let secretToMe = 'loading', secretOut = 'loading', secretErr = false;
-  let secretForm = { targetId: '', text: '', price: '', days: '' };
+  let secretForm = { targetId: '', text: '', price: '', days: '', penalty: '' };
   let missionTick = null;
   let reoffer = null; // { id, targetId, price }
 
@@ -1415,6 +1420,12 @@ export function createUI(backend, hooks) {
         h('div', {}, m.text),
         h('div', { class: 'meta' }, `${m.price} نقطة`),
         h('div', { class: 'meta' }, deadlineLine(m)),
+        (m.deadlineAt && (m.status === 'offered' || m.status === 'accepted'))
+          ? note(`لو المدة خلصت من غير تسليم: المحجوز بيرجع لصاحب المهمة، وعليك جزاء ${m.penaltyPercent == null ? 30 : m.penaltyPercent}% = ${penOf(m)} نقطة.`)
+          : null,
+        m.status === 'expired'
+          ? note(`خلصت المدة من غير تسليم: المحجوز رجع لصاحب المهمة، واتخصم منك ${m.penaltyCharged || penOf(m)} نقطة جزاء.`)
+          : null,
         m.status === 'cancelled_short'
           ? note('العرض اتلغى: رصيد صاحبه ما كانش يغطي السعر وقت القبول. التعويض وصلّك في رصيدك.')
           : null,
@@ -1459,12 +1470,13 @@ export function createUI(backend, hooks) {
       const txt = h('input', { placeholder: 'المهمة المطلوبة', maxlength: 300, value: secretForm.text, oninput: e => { secretForm.text = e.target.value; } });
       const price = h('input', { placeholder: 'السعر بالنقاط', inputmode: 'numeric', value: secretForm.price, oninput: e => { secretForm.price = e.target.value; } });
       const days = h('input', { placeholder: 'مدة اختيارية بالأيام (فاضية = من غير مدة)', inputmode: 'numeric', value: secretForm.days, oninput: e => { secretForm.days = e.target.value; } });
-      out.push(h('div', { class: 'form' }, txt, price, days,
+      const pen = h('input', { placeholder: 'نسبة الجزاء % لو المدة خلصت (افتراضي ٣٠)', inputmode: 'numeric', value: secretForm.penalty, oninput: e => { secretForm.penalty = e.target.value; } });
+      out.push(h('div', { class: 'form' }, txt, price, days, pen,
         h('button', { class: 'btn', onclick: () => {
           if (!secretForm.targetId) return toast('اختار العضو الأول.', true);
           run(async () => {
-            await backend.secretCreate(secretForm.targetId, secretForm.text, secretForm.price, secretForm.days);
-            secretForm = { targetId: '', text: '', price: '', days: '' };
+            await backend.secretCreate(secretForm.targetId, secretForm.text, secretForm.price, secretForm.days, secretForm.penalty);
+            secretForm = { targetId: '', text: '', price: '', days: '', penalty: '' };
             loadSecret();
           }, 'راح لرئيس المجلس للموافقة');
         } }, 'ابعت لرئيس المجلس')));
@@ -1478,6 +1490,12 @@ export function createUI(backend, hooks) {
         h('div', {}, m.text),
         h('div', { class: 'meta' }, `${m.price} نقطة` + (m.status === 'accepted' ? ' • محجوزة من رصيدك' : '')),
         h('div', { class: 'meta' }, deadlineLine(m)),
+        (m.deadlineAt && (m.status === 'offered' || m.status === 'accepted'))
+          ? note(`لو المدة خلصت من غير تسليم: المحجوز يرجع لك كامل، وعليه جزاء ${m.penaltyPercent == null ? 30 : m.penaltyPercent}% = ${penOf(m)} نقطة.`)
+          : null,
+        m.status === 'expired'
+          ? note(`خلصت المدة من غير تسليم: المحجوز رجع لك، واتحوّل لك ${m.penaltyCharged || penOf(m)} نقطة جزاء من المنفّذ.`)
+          : null,
         m.chairNote ? note('ملاحظة رئيس المجلس: ' + m.chairNote) : null,
         m.status === 'delivered'
           ? h('div', {},

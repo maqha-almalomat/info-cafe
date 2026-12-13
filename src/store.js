@@ -614,7 +614,7 @@ export class SupabaseBackend {
   // المهمة السرية (باب كمال): عرض من عضو لعضو بسعر، ورئيس المجلس بيوافق الأول
   async secretMine() { return await this.client.rpc('cafe_secret_mine'); }
   async secretAuthored() { return await this.client.rpc('cafe_secret_authored'); }
-  async secretCreate(targetId, text, price, days) { const r = await this.client.rpc('cafe_secret_create', { p_target: targetId, p_text: text, p_price: Number(price), p_days: days ? Number(days) : null }); await this.refresh(); return r; }
+  async secretCreate(targetId, text, price, days, penaltyPercent) { const r = await this.client.rpc('cafe_secret_create', { p_target: targetId, p_text: text, p_price: Number(price), p_days: days ? Number(days) : null, p_penalty_percent: penaltyPercent === '' || penaltyPercent == null ? null : Number(penaltyPercent) }); await this.refresh(); return r; }
   async secretRespond(id, accept) { const r = await this.client.rpc('cafe_secret_respond', { p_id: id, p_accept: !!accept }); await this.refresh(); return r; }
   async secretReoffer(id, targetId, price) { const r = await this.client.rpc('cafe_secret_reoffer', { p_id: id, p_target: targetId, p_price: Number(price) }); await this.refresh(); return r; }
   async secretWithdraw(id) { return await this.client.rpc('cafe_secret_withdraw', { p_id: id }); }
