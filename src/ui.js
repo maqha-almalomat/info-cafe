@@ -1761,5 +1761,7 @@ export function createUI(backend, hooks) {
     open(t) { if (wMode === 'tour' || wMode === 'guideInvite') endGuide(); el.sheet.hidden = false; hooks.nav?.(true); if (!t && !introSeen()) t = 'intro'; if (t) goTab(t); else { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; render(); } hooks.onOpen?.(); },
     close() { clearInterval(chatTimer); clearInterval(loungeTimer); chatTimer = loungeTimer = null; chat = null; el.sheet.hidden = true; hooks.onClose?.(); }, isOpen: () => !el.sheet.hidden,
   };
+  // خطّاف للاختبار الآلي بس (e2e=1 في العنوان) — ما بيشتغلش في الاستخدام العادي
+  if (typeof window !== 'undefined' && /(?:^|[?&])e2e=1(?:&|$)/.test(location.search)) window.__cafeUI = api;
   return api;
 }
