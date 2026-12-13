@@ -1667,11 +1667,15 @@ export function createUI(backend, hooks) {
       const today = dailyUp.today || '';
       const dayIn = h('input', { type: 'date', value: dailyForm.day || today, min: today });
       const txtIn = h('input', { placeholder: 'نص مهمة اليوم', value: dailyForm.text });
-      const ptsIn = h('input', { placeholder: 'النقاط', inputmode: 'numeric', value: String(dailyForm.points) });
+      // سعرين بس زي الطلبات (قرار أحمد): مهمة صغيرة ٥، كبيرة ١٥ — مفيش رقم حر
+      const ptsRow = h('div', { class: 'prices' }, ...PRICES.map(p => h('button', {
+        class: 'btn small' + (Number(dailyForm.points) === p.value ? '' : ' ghost'),
+        onclick: () => { dailyForm.points = p.value; render(); },
+      }, p.label)));
       out.push(h('h3', {}, 'مهمة اليوم'),
-        h('div', { class: 'form' }, h('label', {}, 'اكتب مهمة أي يوم (النهارده أو جاي)'), dayIn, txtIn, ptsIn,
+        h('div', { class: 'form' }, h('label', {}, 'اكتب مهمة أي يوم (النهارده أو جاي)'), dayIn, txtIn, ptsRow,
           h('button', { class: 'btn', onclick: async () => {
-            const ok = await run(async () => { await backend.dailySetDay(dayIn.value, txtIn.value, ptsIn.value); dailyUp = await backend.dailyUpcoming(); refreshDaily(); }, 'اتحفظت المهمة');
+            const ok = await run(async () => { await backend.dailySetDay(dayIn.value, txtIn.value, dailyForm.points); dailyUp = await backend.dailyUpcoming(); refreshDaily(); }, 'اتحفظت المهمة');
             if (ok) { dailyForm = { day: '', text: '', points: 5 }; render(); }
           } }, 'احفظ')));
       const rows = (dailyUp.tasks || []);
