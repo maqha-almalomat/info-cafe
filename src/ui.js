@@ -1339,6 +1339,7 @@ export function createUI(backend, hooks) {
     refused: 'العضو اعتذر',
     chair_rejected: 'رئيس المجلس رفضها',
     withdrawn: 'سحبتها',
+    cancelled_short: 'اتلغت — الرصيد ما غطّاش السعر وقت القبول',
   };
   const SECRET_MIN = 50;
   let secretToMe = 'loading', secretOut = 'loading', secretErr = false;
@@ -1395,12 +1396,16 @@ export function createUI(backend, hooks) {
         h('div', { class: 'cardhead' }, h('b', {}, m.author), h('span', { class: 'st' }, SECRET_ST[m.status] || m.status)),
         h('div', {}, m.text),
         h('div', { class: 'meta' }, `${m.price} نقطة`),
+        m.status === 'cancelled_short'
+          ? note('العرض اتلغى: رصيد صاحبه ما كانش يغطي السعر وقت القبول. التعويض وصلّك في رصيدك.')
+          : null,
         m.status === 'offered'
           ? h('div', { class: 'rulerow' },
               h('button', { class: 'btn small', onclick: async () => {
                 const r = await run(async () => await backend.secretRespond(m.id, true), '');
                 loadSecret();
-                if (r && r.ok === false) toast(r.message || 'ما قدرناش نقبل.', true);
+                if (r && r.cancelled) toast(r.message || 'العرض اتلغى.', true);
+                else if (r && r.ok === false) toast(r.message || 'ما قدرناش نقبل.', true);
                 else if (r) toast('قبلت — الدردشة اتفتحت');
               } }, 'اقبل'),
               h('button', { class: 'btn small ghost', onclick: () => run(async () => { await backend.secretRespond(m.id, false); loadSecret(); }, 'اعتذرت') }, 'اعتذر'))
@@ -1438,8 +1443,8 @@ export function createUI(backend, hooks) {
         h('div', {}, m.text),
         h('div', { class: 'meta' }, `${m.price} نقطة` + (m.status === 'accepted' ? ' • محجوزة من رصيدك' : '')),
         m.chairNote ? note('ملاحظة رئيس المجلس: ' + m.chairNote) : null,
-        (m.status === 'offered' && m.shortfallAt)
-          ? note('العضو حاول يقبل، ورصيدك ما كانش كافي للسعر. العرض لسه واقف: لازم رصيدك يغطي السعر، أو اسحب العرض وابعته بسعر أقل.')
+        m.status === 'cancelled_short'
+          ? note('العرض اتلغى: رصيدك ما كانش يغطي السعر وقت القبول، واتحوّل ليه ' + (m.penaltyPoints || 0) + ' نقطة تعويض عن وقته.')
           : null,
         m.status === 'accepted'
           ? h('div', { class: 'form' },

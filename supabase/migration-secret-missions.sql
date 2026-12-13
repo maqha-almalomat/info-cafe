@@ -12,13 +12,15 @@
 --    الخاص، والسعر كمان.
 -- 6) لو اعتذر، صاحب المهمة يقدر يبعت تاني بسعر أعلى، أو لعضو تاني.
 --
--- النقاط (قرار أحمد ٢٠٢٦-١٢-١٣، مصحّح):
---   • الحجز بيحصل وقت ما العضو اللي اتبعتله يقبل — مش وقت الكتابة، ومش وقت موافقة
---     رئيس المجلس. بين الموافقة والقبول مفيش حاجة محجوزة.
---   • لو رصيد صاحب المهمة ما كفاش ساعتها، القبول ما بيمشيش، وده بيتسجل في العرض
---     (shortfall_at) عشان صاحب المهمة يشوفها بصراحة.
---   • لو الاتنين اتفقوا على سعر مختلف، الحجز بيتحرّك للسعر المتفق عليه في نفس اللحظة،
---     وصاحب المهمة لازم يكون معاه الفرق ساعتها.
+-- النقاط (قرار أحمد ٢٠٢٦-١٢-١٣، النسخة الأخيرة):
+--   • عشان يعمل مهمة سرية أصلًا، رصيده لازم يغطي السعر اللي بيعرضه. غير كده ما يقدرش يبعتها.
+--   • مفيش خصم وقت الإنشاء، ومفيش خصم وقت موافقة رئيس المجلس.
+--   • الخصم بيحصل لحظة ما العضو اللي اتبعتله يقبل.
+--   • لو رئيس المجلس وافق على سعر ورصيد صاحب المهمة نزل تحت السعر ده قبل القبول،
+--     المهمة بتتلغي، وصاحب المهمة بيتغرّم: نقطة تتحوّل للعضو اللي كان مستني
+--     (القيمة في cafe_config.secret_penalty_points، مش مكتوبة في الكود).
+--   • التفاوض: لو اتفقوا على سعر أعلى، لازم رصيد صاحب المهمة يغطي السعر الجديد
+--     لحظة الاتفاق، وإلا الاتفاق ما بيمشيش.
 --   • لو العضو اعتذر، المحجوز بيرجع لصاحب المهمة كامل.
 --   • الطلبات العادية زي ما هي: الحجز وقت النشر.
 --   • لسه مفتوح: إمتى النقاط بتتصرّف للعضو اللي نفّذ (مفيش تصريف تلقائي في الملف ده).
@@ -39,13 +41,14 @@ create table if not exists public.secret_missions (
   text text not null,
   price int not null check (price between 1 and 1000),
   status text not null default 'awaiting_chair'
-    check (status in ('awaiting_chair','offered','accepted','refused','chair_rejected','withdrawn')),
+    check (status in ('awaiting_chair','offered','accepted','refused','chair_rejected','withdrawn','cancelled_short')),
   chair_note text,
   chat_id uuid references public.private_chats(id) on delete set null,
   created_at timestamptz not null default now(),
   approved_at timestamptz,
   responded_at timestamptz,
   shortfall_at timestamptz,
+  penalty_points int not null default 0,
   constraint secret_text_len check (char_length(text) between 5 and 300),
   constraint secret_not_self check (author_id <> target_id)
 );
@@ -54,6 +57,15 @@ create index if not exists secret_author_idx on public.secret_missions (author_i
 create index if not exists secret_chair_idx on public.secret_missions (status, created_at);
 
 alter table public.secret_missions add column if not exists shortfall_at timestamptz;
+alter table public.secret_missions add column if not exists penalty_points int not null default 0;
+alter table public.secret_missions drop constraint if exists secret_missions_status_check;
+alter table public.secret_missions add constraint secret_missions_status_check
+  check (status in ('awaiting_chair','offered','accepted','refused','chair_rejected','withdrawn','cancelled_short'));
+
+-- غرامة إلغاء المهمة السرية: ١٠ نقاط (قرار أحمد ٢٠٢٦-١٢-١٣)، وقابلة للتغيير من غير كود
+alter table public.cafe_config add column if not exists secret_penalty_points int not null default 10;
+alter table public.cafe_config alter column secret_penalty_points set default 10;
+update public.cafe_config set secret_penalty_points = 10 where secret_penalty_points is distinct from 10;
 alter table public.secret_missions enable row level security;
 revoke all on public.secret_missions from public, anon, authenticated;
 
@@ -90,7 +102,9 @@ begin
       'المهمة السرية للأعضاء اللي عندهم ' || public.cafe_secret_min_author_points() || ' نقطة أو أكتر.');
   end if;
   if public.cafe_balance(v_uid::text) < p_price then
-    perform public.cafe_fail('NO_POINTS', 'رصيدك ما يكفيش السعر اللي كتبته.');
+    perform public.cafe_fail('NO_POINTS',
+      'رصيدك ' || public.cafe_balance(v_uid::text) || ' نقطة، والسعر اللي كتبته ' || p_price ||
+      ' — لازم رصيدك يغطي السعر عشان تبعت المهمة.');
   end if;
 
   insert into public.secret_missions (author_id, target_id, text, price)
@@ -116,7 +130,7 @@ begin
            'respondedAt', public.cafe_ms(m.responded_at)) order by m.created_at desc), '[]'::jsonb)
     into v_out
     from public.secret_missions m
-   where m.target_id = v_uid and m.status in ('offered','accepted','refused');
+   where m.target_id = v_uid and m.status in ('offered','accepted','refused','cancelled_short');
   return v_out;
 end $$;
 revoke all on function public.cafe_secret_mine() from public, anon;
@@ -137,7 +151,8 @@ begin
            'respondedAt', public.cafe_ms(m.responded_at),
            'chairNote', m.chair_note,
            'shortfallAt', public.cafe_ms(m.shortfall_at),
-           'canReoffer', m.status in ('refused','chair_rejected','withdrawn'))
+           'penaltyPoints', m.penalty_points,
+           'canReoffer', m.status in ('refused','chair_rejected','withdrawn','cancelled_short'))
          order by m.created_at desc), '[]'::jsonb)
     into v_out
     from public.secret_missions m
@@ -215,6 +230,7 @@ declare
   v_row public.secret_missions;
   v_chat uuid;
   v_title text;
+  v_pen int;
 begin
   if v_uid is null then perform public.cafe_fail('NO_SESSION', 'سجّل الدخول أولًا.'); end if;
   select * into v_row from public.secret_missions where id = p_id for update;
@@ -232,11 +248,20 @@ begin
     return jsonb_build_object('ok', true, 'accepted', false);
   end if;
 
-  -- الحجز بيحصل هنا: لحظة قبول العضو
+  -- الخصم بيحصل هنا: لحظة قبول العضو.
+  -- لو رصيد صاحب المهمة ما بقاش يغطي السعر، المهمة بتتلغي وبيتعوّض اللي كان مستني.
   if public.cafe_balance(v_row.author_id::text) < v_row.price then
-    update public.secret_missions set shortfall_at = now() where id = p_id;
-    return jsonb_build_object('ok', false, 'code', 'NO_POINTS',
-      'message', 'رصيد صاحب المهمة ما يكفيش السعر دلوقتي، فما قدرناش نقبل. العرض لسه واقف — كلّمه وهو يظبط رصيده أو يبعت تاني بسعر أقل.');
+    select coalesce(c.secret_penalty_points, 1) into v_pen from public.cafe_config c;
+    v_pen := least(coalesce(v_pen, 0), public.cafe_balance(v_row.author_id::text));
+    if v_pen is null or v_pen < 0 then v_pen := 0; end if;
+    if v_pen > 0 then
+      perform public.cafe_transfer(v_row.author_id::text, v_uid::text, v_pen, 'payout', null, now());
+    end if;
+    update public.secret_missions
+       set status = 'cancelled_short', responded_at = now(), shortfall_at = now(), penalty_points = v_pen
+     where id = p_id;
+    return jsonb_build_object('ok', false, 'cancelled', true, 'penalty', v_pen,
+      'message', 'العرض اتلغى: رصيد صاحب المهمة ما كانش يغطي السعر وقت القبول. اتحوّل ليك ' || v_pen || ' نقطة تعويض عن وقتك.');
   end if;
   perform public.cafe_transfer(v_row.author_id::text, 'escrow:secret:' || v_row.id::text,
                                v_row.price, 'hold', null, now());
@@ -277,8 +302,9 @@ begin
 
   if p_price > v_row.price then
     v_diff := p_price - v_row.price;
-    if public.cafe_balance(v_uid::text) < v_diff then
-      perform public.cafe_fail('NO_POINTS', 'الفرق مش متاح في رصيدك دلوقتي، فما ينفعش توافق على السعر ده.');
+    -- لازم يكون قادر يغطي السعر الجديد كله: المحجوز + اللي في رصيده
+    if public.cafe_balance('escrow:secret:' || v_row.id::text) + public.cafe_balance(v_uid::text) < p_price then
+      perform public.cafe_fail('NO_POINTS', 'رصيدك ما يغطيش السعر الجديد دلوقتي، فما ينفعش توافق عليه.');
     end if;
     perform public.cafe_transfer(v_uid::text, 'escrow:secret:' || v_row.id::text, v_diff, 'hold', null, now());
   else
