@@ -58,11 +58,29 @@ const ui = createUI(backend, { onChange: updateHud, onOpen: () => { $('hud').cla
   setTableBadge: (i, t) => world.setTableBadge?.(i, t) });
 ui.start();
 
+// مهمة اليوم على شاشة المقهى نفسها: سبب إن العضو يرجع كل يوم.
+// الشريحة بتفتح لوحة المهام، وبتتحوّل «خلصتها» أول ما يقبضها.
+async function refreshDailyChip() {
+  const el = $('daily');
+  if (!el) return;
+  if (!backend.me()) { el.hidden = true; return; }
+  try {
+    const d = await backend.dailyToday();
+    if (!d || !d.text) { el.hidden = true; return; }
+    el.hidden = false;
+    el.classList.toggle('done', !!d.mine);
+    el.textContent = d.mine ? '✓ مهمة اليوم خلصت' : `☀️ مهمة اليوم: ${d.text} — ${d.points} نقطة`;
+  } catch { el.hidden = true; }
+}
+$('daily').addEventListener('click', () => { ui.open('board'); });
+setInterval(refreshDailyChip, 60000);
+
 function updateHud() {
   const me = backend.me(); $('hud').hidden = !me; $('mobile').hidden = !me;
   $('waiterFab').hidden = !me;
   if (me) {
     bootWorld();
+    refreshDailyChip();
     const rank = backend.rank ? backend.rank() : '';
     // على الموبايل: الاسم المستعار + كلمة الدور بس (من غير نقط قبلها)، والرتبة تتحول للبوب أب
     const roleWord = me.role === 'chair' ? 'رئيس' : 'عضو';

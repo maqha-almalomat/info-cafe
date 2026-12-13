@@ -162,6 +162,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 body.sheet-open .waiter-fab,
 body.sheet-open .waiter-bub,
 body.sheet-open #tip,
+body.sheet-open #daily,
 body.sheet-open #use { display: none !important; }
 /* الفقاعة المثبتة: بتقف تحت الشاشة بعد ما الكاميرا تسيب البار (وقت المراسم) */
 .waiter-bub.pinned, .waiter-bub.float {
