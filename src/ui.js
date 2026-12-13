@@ -1333,18 +1333,19 @@ export function createUI(backend, hooks) {
 
   // ===== المهمة السرية: عضو بيعرض شغل بسعر على عضو اختاره من «الإنجاز»،
   // ===== ورئيس المجلس بيوافق الأول — وبعدها العرض بيروح للعضو هو بس =====
+  // شيب الحالة بالعامية وبكلمة واحدة — التفاصيل تحت على الكارت
   const SECRET_ST = {
-    awaiting_chair: 'مستنية موافقة رئيس المجلس',
-    offered: 'وصلت ومستنية رد العضو',
-    accepted: 'اتقبلت',
-    refused: 'العضو اعتذر',
+    awaiting_chair: 'مستنية الموافقة',
+    offered: 'مستنية رد العضو',
+    accepted: 'شغّالة',
+    delivered: 'اتسلّمت',
+    approved: 'اتقبلت',
+    refused: 'اعتذر',
     chair_rejected: 'رئيس المجلس رفضها',
     withdrawn: 'سحبتها',
-    cancelled_short: 'اتلغت — الرصيد ما غطّاش السعر وقت القبول',
-    delivered: 'اتسلّمت — مستنية المراجعة',
-    approved: 'اتقبلت والنقاط نزلت',
-    disputed: 'شكوى عند رئيس المجلس',
-    refunded: 'رجع النقاط لصاحبها',
+    cancelled_short: 'اتلغت',
+    disputed: 'شكوى مفتوحة',
+    refunded: 'اترجعت',
   };
   const SECRET_MIN = 50;
   const fmtLeft = ms => {
