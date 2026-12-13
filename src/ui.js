@@ -1341,6 +1341,10 @@ export function createUI(backend, hooks) {
     chair_rejected: 'رئيس المجلس رفضها',
     withdrawn: 'سحبتها',
     cancelled_short: 'اتلغت — الرصيد ما غطّاش السعر وقت القبول',
+    delivered: 'اتسلّمت — مستنية المراجعة',
+    approved: 'اتقبلت والنقاط نزلت',
+    disputed: 'شكوى عند رئيس المجلس',
+    refunded: 'رجع النقاط لصاحبها',
   };
   const SECRET_MIN = 50;
   const fmtLeft = ms => {

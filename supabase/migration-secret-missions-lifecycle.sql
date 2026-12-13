@@ -64,7 +64,10 @@ revoke all on function public.cafe_secret_sweep() from public, anon, authenticat
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule('secret_auto_approve') where exists (select 1 from cron.job where jobname = 'secret_auto_approve');
+    begin
+      perform cron.unschedule('secret_auto_approve');
+    exception when others then null;
+    end;
     perform cron.schedule('secret_auto_approve', '*/5 * * * *', $job$ select public.cafe_secret_sweep(); $job$);
   end if;
 exception when others then null;
