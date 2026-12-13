@@ -371,6 +371,7 @@ export function createUI(backend, hooks) {
     clearInterval(chatTimer); chatTimer = null; chat = null;
     clearInterval(loungeTimer); loungeTimer = null;
     clearInterval(privTimer); privTimer = null;
+    clearInterval(qaTimer); qaTimer = null;
     // تبويب «النادل يشرح» بيعرض خطوات سالم نفسه (قبل كده كان بيعيد تشغيل الترحيب
     // وبيفتح لستة نور، فاسمه ما كانش بيوصف اللي بيحصل)
     if (id === 'intro') { render(); return; }
@@ -379,11 +380,15 @@ export function createUI(backend, hooks) {
       loungeNode = null; loungeMsgs = []; loungeLoading = true;
       render();
       loadLounge();
-      loungeTimer = setInterval(loadLounge, 6000);
+      loungeTimer = setInterval(() => { if (!document.hidden) loadLounge(); }, 6000);
       return;
     }
-    if (id === 'qa') { loadQa(); return; }
-    if (id === 'private') { privOpenId = privOpenNext; privOpenNext = null; render(); loadPrivate(); privTimer = setInterval(() => loadPrivate(true), 8000); return; }
+    if (id === 'qa') {
+      loadQa();
+      qaTimer = setInterval(() => { if (!document.hidden) loadQa(true); }, 25000);
+      return;
+    }
+    if (id === 'private') { privOpenId = privOpenNext; privOpenNext = null; render(); loadPrivate(); privTimer = setInterval(() => { if (!document.hidden) loadPrivate(true); }, 8000); return; }
     render();
   }
 
@@ -824,20 +829,22 @@ export function createUI(backend, hooks) {
   let greetName = '';   // آخر اسم ظهر في الترحيب — بنعيد الرسم لو الاسم المستعار وصل بعد كده
 
   // ===== الأسئلة والجوائز: ست مهام بتتحسب في الداتابيز مش في المتصفح =====
-  let qaData = null, qaWeek = null, qaErr = null, qaAskDraft = '', qaWeeklyDraft = '';
+  let qaData = null, qaWeek = null, qaErr = null, qaAskDraft = '', qaWeeklyDraft = '', qaTimer = null;
 
-  async function loadQa() {
-    render();
+  // quiet = تحديث في الخلفية: ما نعيدش رسم الشاشة لو العضو بيكتب إجابة
+  async function loadQa(quiet = false) {
+    if (!quiet) render();
     try {
       const [ls, wk] = await Promise.all([backend.qaList(), backend.qaWeekly()]);
       qaData = Array.isArray(ls) ? ls : [];
       qaWeek = wk || {};
       qaErr = null;
     } catch (e) {
-      qaErr = e instanceof CafeError ? e.message : 'مش عارفين نحمّل الأسئلة. جرّب تاني.';
-      qaData = null;
+      if (!quiet) { qaErr = e instanceof CafeError ? e.message : 'مش عارفين نحمّل الأسئلة. جرّب تاني.'; qaData = null; }
     }
-    render();
+    const a = document.activeElement;
+    const typing = a && el.body.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName);
+    if (!typing) render();
   }
 
   // شريط تحدي الأسبوع على شاشة المقهى: الفايز اسمه ظاهر للكل

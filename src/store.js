@@ -404,12 +404,33 @@ export class SupabaseBackend {
     return D.rankOf(earned);
   }
 
+  // التحديث التلقائي: بيسأل الخادم كل pollMs، وبيقف خالص لما التاب مش ظاهر
+  // (عشان ما ناكلش داتا المستخدم وهو مش باصص)، وبيحدّث فورًا أول ما يرجع.
   _startPolling() {
     if (!this.autoPoll || !this.pollMs || this._timer || !this.client.session) return;
-    this._timer = setInterval(() => { this.refresh().catch(() => { /* الشبكة فصلت، نحاول في المرة القادمة */ }); }, this.pollMs);
+    const hidden = () => (typeof document !== 'undefined' && document.hidden);
+    this._timer = setInterval(() => {
+      if (hidden()) return;
+      this.refresh().catch(() => { /* الشبكة فصلت، نحاول في المرة القادمة */ });
+    }, this.pollMs);
     if (this._timer?.unref) this._timer.unref();
+    if (typeof document !== 'undefined' && !this._vis) {
+      this._vis = () => { if (!document.hidden) this.refresh().catch(() => { /* تجاهل */ }); };
+      document.addEventListener('visibilitychange', this._vis);
+    }
   }
-  _stopPolling() { if (this._timer) { clearInterval(this._timer); this._timer = null; } }
+  _stopPolling() {
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    if (this._vis && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', this._vis); this._vis = null; }
+  }
+  // الوضع الخفيف بيبطّأ السؤال (مش بيقفّه): النقاط والحالة بتفضل توصل
+  setPollMs(ms) {
+    const next = Number(ms) || 0;
+    if (next === this.pollMs) return;
+    this.pollMs = next;
+    this._stopPolling();
+    this._startPolling();
+  }
 
   async signUp({ name, email, password, inviteCode, pseudonym }) {
     const pw = String(password || '');

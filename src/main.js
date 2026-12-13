@@ -5,7 +5,6 @@ import { staffName } from './voices.js';
 
 const $ = id => document.getElementById(id);
 let storage = null; try { storage = window.localStorage; storage.getItem('x'); } catch { storage = null; }
-const backend = createBackend(storage);
 // الوضع الخفيف: اختيار المستخدم، أو تلقائيًا لو الشبكة ضعيفة/موفّر بيانات
 const LITE_KEY = 'info_cafe_lite_v1';
 let lite = false; try { lite = localStorage.getItem(LITE_KEY) === '1'; } catch { /* التخزين غير متاح */ }
@@ -13,6 +12,9 @@ try {
   const conn = navigator.connection || {};
   if (!lite && (conn.saveData || /^(slow-2g|2g|3g)$/.test(conn.effectiveType || ''))) lite = true;
 } catch { /* المتصفح مش بيدعم */ }
+// الخفيف بيسأل الخادم كل دقيقة بدل كل ٢٠ ثانية (نفس البيانات، داتا أقل)
+const POLL_NORMAL = 20000, POLL_LITE = 60000;
+const backend = createBackend(storage, { pollMs: lite ? POLL_LITE : POLL_NORMAL });
 // المشهد بيتحمّل بعد الدخول بس: شاشة التسجيل مش محتاجة three.js ولا المجسمات (أول تحميل أخف بكتير)
 let SPOTS = {};
 let worldBooting = false;
