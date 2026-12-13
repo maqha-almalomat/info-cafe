@@ -751,7 +751,9 @@ export function createUI(backend, hooks) {
           h('span', { class: 'price' }, `${dailyState.points} نقطة`),
           dailyState.mine
             ? h('span', { class: 'meta' }, 'خلصتها النهارده ✓')
-            : h('button', { class: 'btn small', onclick: async () => {
+            : h('button', { class: 'btn small', onclick: async (e) => {
+                const btn = e && e.currentTarget;
+                if (btn) { if (btn.disabled) return; btn.disabled = true; btn.textContent = 'لحظة…'; }
                 await run(async () => {
                   const r = await backend.dailyClaim();
                   dailyState = await backend.dailyToday();
